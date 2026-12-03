@@ -26,9 +26,11 @@ class AppController extends ChangeNotifier {
   Color accent = const Color(0xFF10B981);
   bool _heroMotionEnabled = true;
   bool separateAiModels = false;
+  bool calendarSyncEnabled = false;
   bool loading = true;
 
   bool get heroMotionEnabled => _heroMotionEnabled;
+  ReminderSyncResult? lastReminderSync;
   String appVersion = '';
   String buildNumber = '';
   AppRelease? availableUpdate;
@@ -57,8 +59,14 @@ class AppController extends ChangeNotifier {
     );
     accent = _accentFor(prefs.getString('accent') ?? 'emerald');
     _heroMotionEnabled = prefs.getBool('hero_motion_enabled') ?? true;
+    calendarSyncEnabled = prefs.getBool('calendar_reminder_sync') ?? false;
     separateAiModels = await database.getSetting('ai_model_mode') == 'separate';
+    notifications.setNativeCallbacks(
+      onDoseRecorded: (_) => consumePendingNativeDoses(),
+    );
+    await consumePendingNativeDoses();
     await refresh();
+    await syncAllReminders();
   }
 
   Future<void> refresh() async {
@@ -186,7 +194,8 @@ class AppController extends ChangeNotifier {
     await refresh();
     if (updated != null) {
       try {
-        await notifications.syncMedicine(updated);
+        await notifications.cancelMedicineNotifications(updated.id);
+        await syncAllReminders();
       } catch (_) {
         // Recording a dose must still succeed when notifications are unavailable.
       }
@@ -205,20 +214,14 @@ class AppController extends ChangeNotifier {
       medicineId: existing?.id,
     );
     await refresh();
-    final saved = existing == null
-        ? medicines.firstWhere((m) => m.name == item['name'])
-        : medicines.firstWhere((m) => m.id == existing.id);
-    try {
-      await notifications.syncMedicine(saved);
-    } catch (_) {
-      // Saving local data must not fail when notification permission is absent.
-    }
+    await syncAllReminders();
   }
 
   Future<void> deleteMedicine(Medicine medicine) async {
     await notifications.cancelMedicine(medicine);
     await database.deleteMedicine(medicine);
     await refresh();
+    await syncAllReminders();
   }
 
   Future<void> addLocation(
@@ -301,13 +304,55 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<bool> enableReminders() async {
-    final granted = await notifications.requestPermissions();
-    if (granted) {
-      for (final m in takingMedicines) {
-        await notifications.scheduleMedicine(m);
+  Future<ReminderSyncResult> syncAllReminders({
+    bool clearCalendar = false,
+  }) async {
+    try {
+      final result = await notifications.syncAllMedicines(
+        medicines,
+        syncCalendar: calendarSyncEnabled,
+        clearCalendar: clearCalendar,
+      );
+      lastReminderSync = result;
+      notifyListeners();
+      return result;
+    } catch (_) {
+      return const ReminderSyncResult();
+    }
+  }
+
+  Future<bool> setCalendarSyncEnabled(bool enabled) async {
+    if (enabled) {
+      final granted = await notifications.requestCalendarPermission();
+      if (!granted) return false;
+    }
+    calendarSyncEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('calendar_reminder_sync', enabled);
+    await syncAllReminders(clearCalendar: !enabled);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> consumePendingNativeDoses() async {
+    final pendingIds = await notifications.consumePendingDoses();
+    if (pendingIds.isEmpty) return;
+    var changed = false;
+    for (final id in pendingIds) {
+      final recorded = await database.recordDoseById(id);
+      if (recorded != null) {
+        changed = true;
       }
     }
+    if (changed) {
+      await refresh();
+      await syncAllReminders();
+    }
+  }
+
+  Future<bool> enableReminders() async {
+    final granted = await notifications.requestPermissions();
+    await syncAllReminders();
     return granted;
   }
 }

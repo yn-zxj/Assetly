@@ -39,6 +39,7 @@ class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin {
   int index = 0;
   bool updateCheckStarted = false;
+  late final AppLifecycleListener _lifecycle;
   late final AnimationController _tabFade = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 200),
@@ -59,11 +60,18 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () async {
+        await widget.controller.consumePendingNativeDoses();
+        await widget.controller.syncAllReminders();
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdates());
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _tabOpacity.dispose();
     _tabFade.dispose();
     super.dispose();

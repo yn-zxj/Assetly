@@ -260,10 +260,18 @@ void main() {
         );
         await tester.tapAt(const Offset(8, 8));
         await tester.pumpAndSettle();
+        final settingsList = find.descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          find.text('关于物语'),
+          200,
+          scrollable: settingsList,
+        );
+        await tester.pumpAndSettle();
         expect(find.text('关于物语'), findsOneWidget);
 
-        await tester.ensureVisible(find.text('关于物语'));
-        await tester.pumpAndSettle();
         await tester.tap(find.text('关于物语'));
         await tester.pumpAndSettle();
         expect(find.text('检查更新'), findsOneWidget);
@@ -419,12 +427,140 @@ void main() {
 
       settingsAvailable = false;
       await tester.tap(settingsRow);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 260));
       expect(settingsOpens, 2);
       expect(find.textContaining('请手动打开系统设置'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.textContaining('请手动打开系统设置'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'shows Android global overlay, live update, and calendar island sync settings',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('com.assetly.home/reminders');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var calendarRequested = 0;
+      var promotedOpened = 0;
+      var overlayOpened = 0;
+      var testScheduled = 0;
+      var syncedCalendar = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'getBackgroundBatteryStatus':
+            return 'exempt';
+          case 'getReminderDiagnostics':
+            return {
+              'notificationsEnabled': true,
+              'exactAlarmAllowed': true,
+              'promotedNotificationsSupported': true,
+              'promotedNotificationsAllowed': false,
+              'overlayPermissionGranted': false,
+              'calendarPermissionGranted': syncedCalendar,
+              'scheduledCount': 1,
+              'calendarSyncedCount': syncedCalendar ? 1 : 0,
+              'sdkInt': 36,
+              'manufacturer': 'Xiaomi',
+            };
+          case 'openOverlayPermissionSettings':
+            overlayOpened++;
+            return true;
+          case 'openPromotedNotificationSettings':
+            promotedOpened++;
+            return true;
+          case 'requestCalendarPermission':
+            calendarRequested++;
+            return true;
+          case 'syncReminders':
+            final args = call.arguments as Map;
+            syncedCalendar = args['syncCalendar'] == true;
+            return {
+              'scheduledCount': 1,
+              'exactAllowed': true,
+              'calendarSyncedCount': syncedCalendar ? 1 : 0,
+            };
+          case 'scheduleTestReminder':
+            testScheduled++;
+            return {
+              'triggerAtMillis': 1800000000000,
+              'exactAllowed': true,
+              'promotedAllowed': false,
+              'overlayAllowed': true,
+            };
+          case 'consumePendingDoses':
+            return <String>[];
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final controller =
+          AppController(
+              TestAppDatabase(),
+              NotificationService(),
+              updateService: TestUpdateService(),
+            )
+            ..appVersion = '1.5.0'
+            ..loading = false
+            ..medicines = const [
+              Medicine(
+                id: 'med-1',
+                itemId: 'item-1',
+                name: '草酸艾司西酞普兰片',
+                dosageInstructions: '晚饭后服用 1 片',
+                remainingQuantity: 10,
+                isTaking: true,
+                timeSlots: '20:30',
+              ),
+            ];
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(AssetlyApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('设置').last);
+      await tester.pumpAndSettle();
+
+      final settingsList = find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('测试服药提醒'),
+        200,
+        scrollable: settingsList,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('全局提醒悬浮卡片'), findsOneWidget);
+      await tester.tap(find.text('全局提醒悬浮卡片'));
+      await tester.pumpAndSettle();
+      expect(overlayOpened, 1);
+
+      expect(find.text('实况通知与状态栏胶囊'), findsOneWidget);
+      await tester.tap(find.text('实况通知与状态栏胶囊'));
+      await tester.pumpAndSettle();
+      expect(promotedOpened, 1);
+
+      await tester.tap(find.text('同步到系统日历（上岛）'));
+      await tester.pumpAndSettle();
+      expect(calendarRequested, 1);
+      expect(controller.calendarSyncEnabled, isTrue);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('测试服药提醒'));
+      await tester.pumpAndSettle();
+      expect(testScheduled, 1);
+      // Confirm no in-app floating reminder card is rendered inside the app.
+      expect(find.text('稍后提醒'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),

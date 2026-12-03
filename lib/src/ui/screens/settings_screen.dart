@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app.dart';
 import '../../data/app_database.dart';
 import '../../services/notification_service.dart';
+import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import 'about_screen.dart';
@@ -126,40 +127,10 @@ class SettingsScreen extends StatelessWidget {
         ),
         StaggeredEntry(
           index: 2,
-          child: SettingSection(
-            icon: LucideIcons.bellRing,
-            label: '服药提醒',
-            children: [
-              SettingRow(
-                icon: LucideIcons.alarmClock,
-                title: '精确闹钟与通知权限',
-                subtitle: '后台与锁屏状态下准时唤醒',
-                trailing: FilledButton(
-                  onPressed: () async {
-                    final ok = await state.enableReminders();
-                    if (context.mounted) {
-                      showTopNotice(
-                        context,
-                        ok ? '精准提醒已开启' : '未获得完整权限，请在系统设置中开启',
-                      );
-                    }
-                  },
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(50, 34),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  child: const Text('授权', style: TextStyle(fontSize: 11)),
-                ),
-              ),
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                _BackgroundBatteryRow(notifications: state.notifications),
-              SettingRow(
-                icon: LucideIcons.lock,
-                title: '锁屏快捷打卡',
-                subtitle: '通知中心直接完成服药记录',
-                trailing: const AppBadge('支持', color: Color(0xFF10B981)),
-              ),
-            ],
+          child: _ReminderSettingsSection(
+            notifications: state.notifications,
+            calendarSyncEnabled: state.calendarSyncEnabled,
+            takingCount: state.takingMedicines.length,
           ),
         ),
         StaggeredEntry(
@@ -264,6 +235,7 @@ class SettingsScreen extends StatelessWidget {
       final bytes = selected.bytes ?? await File(selected.path!).readAsBytes();
       final counts = await state.database.importJson(utf8.decode(bytes));
       await state.refresh();
+      await state.syncAllReminders();
       if (context.mounted) {
         showTopNotice(context, '导入完成：成功 ${counts.$1}，失败 ${counts.$2}');
       }
@@ -275,19 +247,31 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _BackgroundBatteryRow extends StatefulWidget {
-  const _BackgroundBatteryRow({required this.notifications});
+class _ReminderSettingsSection extends StatefulWidget {
+  const _ReminderSettingsSection({
+    required this.notifications,
+    required this.calendarSyncEnabled,
+    required this.takingCount,
+  });
 
   final NotificationService notifications;
+  final bool calendarSyncEnabled;
+  final int takingCount;
 
   @override
-  State<_BackgroundBatteryRow> createState() => _BackgroundBatteryRowState();
+  State<_ReminderSettingsSection> createState() =>
+      _ReminderSettingsSectionState();
 }
 
-class _BackgroundBatteryRowState extends State<_BackgroundBatteryRow> {
+class _ReminderSettingsSectionState extends State<_ReminderSettingsSection> {
   late final AppLifecycleListener _lifecycle;
-  BackgroundBatteryStatus _status = BackgroundBatteryStatus.unknown;
+  BackgroundBatteryStatus _batteryStatus = BackgroundBatteryStatus.unknown;
+  ReminderDiagnostics _diagnostics = const ReminderDiagnostics();
   bool _openingSettings = false;
+  bool _togglingCalendar = false;
+
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
@@ -303,11 +287,43 @@ class _BackgroundBatteryRowState extends State<_BackgroundBatteryRow> {
   }
 
   Future<void> _refreshStatus() async {
-    final status = await widget.notifications.getBackgroundBatteryStatus();
-    if (mounted && status != _status) setState(() => _status = status);
+    if (!_isAndroid) return;
+    final (battery, diagnostics) = await (
+      widget.notifications.getBackgroundBatteryStatus(),
+      widget.notifications.getReminderDiagnostics(),
+    ).wait;
+    if (!mounted) return;
+    setState(() {
+      _batteryStatus = battery;
+      _diagnostics = diagnostics;
+    });
   }
 
-  Future<void> _openSettings() async {
+  Future<void> _authorizeReminders() async {
+    final state = AppScope.of(context);
+    final ok = await state.enableReminders();
+    await _refreshStatus();
+    if (!mounted) return;
+    if (ok) {
+      final count =
+          state.lastReminderSync?.scheduledCount ?? _diagnostics.scheduledCount;
+      showTopNotice(
+        context,
+        count > 0 ? '精准提醒已就绪，已排程 $count 个服药时段' : '精准提醒权限已开启',
+      );
+      return;
+    }
+    if (_isAndroid && !_diagnostics.notificationsEnabled) {
+      await widget.notifications.openNotificationSettings();
+    } else if (_isAndroid && !_diagnostics.exactAlarmAllowed) {
+      await widget.notifications.openExactAlarmSettings();
+    }
+    if (mounted) {
+      showTopNotice(context, '请在系统设置中允许通知与精确闹钟，返回后会自动生效');
+    }
+  }
+
+  Future<void> _openBatterySettings() async {
     if (_openingSettings) return;
     _openingSettings = true;
     final opened = await widget.notifications.openBackgroundBatterySettings();
@@ -317,17 +333,162 @@ class _BackgroundBatteryRowState extends State<_BackgroundBatteryRow> {
     }
   }
 
+  Future<void> _openPromotedSettings() async {
+    final opened = await widget.notifications
+        .openPromotedNotificationSettings();
+    if (mounted && !opened) {
+      showTopNotice(context, '请在系统应用通知设置中开启「实时更新 / 实况通知」');
+    }
+  }
+
+  Future<void> _openOverlaySettings() async {
+    final opened = await widget.notifications.openOverlayPermissionSettings();
+    if (mounted && !opened) {
+      showTopNotice(context, '请在系统设置中允许物语「显示在其他应用的上层」');
+    }
+  }
+
+  Future<void> _toggleCalendarSync(bool enabled) async {
+    if (_togglingCalendar) return;
+    setState(() => _togglingCalendar = true);
+    final state = AppScope.of(context);
+    final ok = await state.setCalendarSyncEnabled(enabled);
+    await _refreshStatus();
+    if (!mounted) return;
+    setState(() => _togglingCalendar = false);
+    if (!ok) {
+      showTopNotice(context, '未获得系统日历权限，无法同步到系统日历');
+      return;
+    }
+    if (enabled) {
+      final synced = state.lastReminderSync?.calendarSyncedCount ?? 0;
+      showTopNotice(
+        context,
+        synced > 0
+            ? '已同步 $synced 条服药日程到系统日历，支持超级岛 / 流体云 / 原子岛'
+            : '已开启系统日历同步，新增或开启服药提醒时将自动同步',
+      );
+    } else {
+      showTopNotice(context, '已关闭系统日历同步并清理物语创建的日程');
+    }
+  }
+
+  Future<void> _sendTestReminder() async {
+    final state = AppScope.of(context);
+    final sample = state.takingMedicines.firstOrNull;
+    final res = await widget.notifications.scheduleTestReminder(
+      sample: sample,
+      delaySeconds: 5,
+    );
+    if (!mounted) return;
+    if (res == null) {
+      showTopNotice(context, '测试提醒调度失败，请先检查通知与闹钟权限');
+      return;
+    }
+    final exact = res['exactAllowed'] == true;
+    final overlay = res['overlayAllowed'] == true;
+    final message = overlay
+        ? (exact
+              ? '已安排 5 秒后的测试提醒，退到桌面或其他应用可见全局提醒卡片'
+              : '已安排 5 秒后的测试提醒（精确闹钟未开，可能稍有延迟）')
+        : '已安排 5 秒后的系统通知提醒；开启上方「全局提醒悬浮卡片」可全局弹卡';
+    showTopNotice(context, message);
+  }
+
+  String _permissionSubtitle(AppController state) {
+    if (!_isAndroid) return '后台与锁屏状态下准时唤醒';
+    if (!_diagnostics.notificationsEnabled) return '系统通知未开启，将无法收到服药提醒';
+    if (!_diagnostics.exactAlarmAllowed) return '精确闹钟未授权，提醒可能延迟，请点击开启';
+    final count =
+        state.lastReminderSync?.scheduledCount ?? _diagnostics.scheduledCount;
+    if (count > 0) return '已就绪 · 已生效 $count 个服药时段';
+    if (widget.takingCount > 0) return '已就绪 · 将按计划准时提醒';
+    return '已就绪 · 后台与锁屏状态下准时唤醒';
+  }
+
   @override
-  Widget build(BuildContext context) => SettingRow(
-    icon: LucideIcons.batteryCharging,
-    title: '后台运行与电池优化',
-    subtitle: switch (_status) {
-      BackgroundBatteryStatus.restricted => '系统已限制后台运行，点击调整',
-      BackgroundBatteryStatus.exempt => '已排除系统电池优化',
-      BackgroundBatteryStatus.optimized ||
-      BackgroundBatteryStatus.unknown => '在耗电行为控制里选择不受限制',
-    },
-    onTap: _openSettings,
-    chevron: true,
-  );
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return SettingSection(
+      icon: LucideIcons.bellRing,
+      label: '服药提醒',
+      children: [
+        SettingRow(
+          icon: LucideIcons.alarmClock,
+          title: '精确闹钟与通知权限',
+          subtitle: _permissionSubtitle(state),
+          trailing: FilledButton(
+            onPressed: _authorizeReminders,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(56, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: Text(
+              _isAndroid && _diagnostics.fullyReady ? '刷新' : '授权',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ),
+        if (_isAndroid)
+          SettingRow(
+            icon: LucideIcons.layers,
+            title: '全局提醒悬浮卡片',
+            subtitle: _diagnostics.overlayPermissionGranted
+                ? '已开启 · 到点在桌面与其他应用顶部弹出卡片'
+                : '授权悬浮窗权限后，到点在其他应用上方弹出提醒卡片',
+            onTap: _openOverlaySettings,
+            trailing: _diagnostics.overlayPermissionGranted
+                ? const AppBadge('已开启', color: Color(0xFF10B981))
+                : null,
+            chevron: true,
+          ),
+        if (_isAndroid && _diagnostics.promotedNotificationsSupported)
+          SettingRow(
+            icon: LucideIcons.sparkles,
+            title: '实况通知与状态栏胶囊',
+            subtitle: _diagnostics.promotedNotificationsAllowed
+                ? '已开启 Android 16 实况通知，到点自动上胶囊'
+                : '开启后支持 Android 16 原生实时更新与超级岛兼容',
+            onTap: _openPromotedSettings,
+            trailing: _diagnostics.promotedNotificationsAllowed
+                ? const AppBadge('已开启', color: Color(0xFF10B981))
+                : null,
+            chevron: true,
+          ),
+        if (_isAndroid)
+          SettingRow(
+            icon: LucideIcons.calendarClock,
+            title: '同步到系统日历（上岛）',
+            subtitle: widget.calendarSyncEnabled
+                ? '已同步 ${_diagnostics.calendarSyncedCount} 条日程 · 支持小米超级岛 / 流体云 / 原子岛'
+                : '通过系统日历触发小米超级岛、OPPO 流体云与 vivo 原子岛',
+            onTap: () => _toggleCalendarSync(!widget.calendarSyncEnabled),
+            trailing: Switch(
+              value: widget.calendarSyncEnabled,
+              onChanged: _togglingCalendar ? null : _toggleCalendarSync,
+            ),
+          ),
+        if (_isAndroid)
+          SettingRow(
+            icon: LucideIcons.batteryCharging,
+            title: '后台运行与电池优化',
+            subtitle: switch (_batteryStatus) {
+              BackgroundBatteryStatus.restricted => '系统已限制后台运行，点击调整',
+              BackgroundBatteryStatus.exempt => '已排除系统电池优化',
+              BackgroundBatteryStatus.optimized ||
+              BackgroundBatteryStatus.unknown => '在耗电行为控制里选择不受限制',
+            },
+            onTap: _openBatterySettings,
+            chevron: true,
+          ),
+        SettingRow(
+          icon: LucideIcons.send,
+          title: '测试服药提醒',
+          subtitle: '5 秒后发出真实全局悬浮卡片与系统通知',
+          onTap: _sendTestReminder,
+          chevron: true,
+        ),
+      ],
+    );
+  }
 }

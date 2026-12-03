@@ -132,6 +132,7 @@ class _WebDavScreenState extends State<WebDavScreen> {
       );
       final counts = await db.importJson(content);
       await state.refresh();
+      await state.syncAllReminders();
       _finish(true, '恢复完成：成功 ${counts.$1}，失败 ${counts.$2}');
     } catch (error) {
       _finish(false, friendlyWebDavError(error));

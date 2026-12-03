@@ -494,8 +494,8 @@ class _MedicineFormState extends State<_MedicineForm> {
         'manufacturer': manufacturer.text.trim(),
         'is_taking': taking ? 1 : 0,
         'frequency_type': frequency,
-        'frequency_days': 1,
-        'week_days': '',
+        'frequency_days': widget.medicine?.frequencyDays ?? 1,
+        'week_days': widget.medicine?.weekDays ?? '',
         'time_slots': taking ? times.join(',') : '',
         'duration_start': taking ? startDate.text.trim() : '',
         'duration_end': taking ? endDate.text.trim() : '',
@@ -503,6 +503,14 @@ class _MedicineFormState extends State<_MedicineForm> {
       },
       existing: widget.medicine,
     );
+    if (taking && mounted) {
+      final diagnostics = await state.notifications.getReminderDiagnostics();
+      if (mounted && !diagnostics.notificationsEnabled) {
+        showTopNotice(context, '药品已保存，但通知权限未开启，请到「设置 → 服药提醒」授权');
+      } else if (mounted && !diagnostics.exactAlarmAllowed) {
+        showTopNotice(context, '药品已保存，建议在「设置 → 服药提醒」开启精确闹钟以免延迟');
+      }
+    }
     if (mounted) Navigator.pop(context, true);
   }
 }

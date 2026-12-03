@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -15,7 +15,7 @@ export 'item_icon.dart';
 const edgeFadeExtent = 12.0;
 const pagePadding = EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 40);
 const sheetPadding = EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 24);
-const _topNoticePageOffset = 80.0;
+const _topNoticePageOffset = 10.0;
 
 /// Formats a CNY figure using Chinese compact units (`¥5.24万` instead of `¥52.4K`).
 String formatCompactYuan(num amount, {bool spaced = false}) {
@@ -45,23 +45,73 @@ Color adaptiveForegroundColor(BuildContext context, Color color) {
 }
 
 OverlayEntry? _activeTopNotice;
-Timer? _activeTopNoticeTimer;
 
-/// Shows transient feedback below the status bar and page header.
-/// A new notice replaces the previous one so repeated actions never stack.
+/// Semantic tone for [showTopNotice].
+enum TopNoticeTone { success, info, warning, error }
+
+TopNoticeTone _inferTopNoticeTone(String message) {
+  const errorHints = ['失败', '无法', '出错', '异常', '无效', '不可', '错误', '未找到', '超出'];
+  for (final hint in errorHints) {
+    if (message.contains(hint)) return TopNoticeTone.error;
+  }
+  const warningHints = [
+    '请填写',
+    '请选择',
+    '请先',
+    '请输入',
+    '未开启',
+    '未获得',
+    '尚未',
+    '注意',
+    '至少',
+    '不能',
+    '已存在',
+    '重复',
+  ];
+  for (final hint in warningHints) {
+    if (message.contains(hint)) return TopNoticeTone.warning;
+  }
+  const successHints = [
+    '已完成',
+    '已保存',
+    '已同步',
+    '已更新',
+    '已复制',
+    '已删除',
+    '已添加',
+    '已开启',
+    '已创建',
+    '已就绪',
+    '已重置',
+    '已清空',
+    '导入完成',
+    '操作完成',
+    '打卡',
+    '成功',
+  ];
+  for (final hint in successHints) {
+    if (message.contains(hint)) return TopNoticeTone.success;
+  }
+  return TopNoticeTone.info;
+}
+
+/// Shows transient frosted-glass feedback right below the status bar with a
+/// semantic icon badge, a bottom countdown progress hairline, and swipe-up
+/// dismissal. A new notice replaces the previous one so actions never stack.
 void showTopNotice(
   BuildContext context,
   String message, {
   Duration duration = const Duration(seconds: 3),
+  TopNoticeTone? tone,
 }) {
-  _activeTopNoticeTimer?.cancel();
   _activeTopNotice?.remove();
+  _activeTopNotice = null;
 
+  final resolvedTone = tone ?? _inferTopNoticeTone(message);
   final overlay = Overlay.of(context, rootOverlay: true);
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (overlayContext) {
-      final scheme = Theme.of(overlayContext).colorScheme;
       // Read from the root overlay. Contexts inside AppShell's SafeArea report
       // zero top padding, which would otherwise place this over the status bar.
       final safeTop = MediaQuery.paddingOf(overlayContext).top;
@@ -70,64 +120,18 @@ void showTopNotice(
         top: safeTop + _topNoticePageOffset,
         left: 16,
         right: 16,
-        child: IgnorePointer(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: TweenAnimationBuilder<double>(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              tween: Tween(begin: 0, end: 1),
-              builder: (context, value, child) => Opacity(
-                opacity: value,
-                child: Transform.translate(
-                  offset: Offset(0, -12 * (1 - value)),
-                  child: Transform.scale(
-                    scale: .96 + .04 * value,
-                    child: child,
-                  ),
-                ),
-              ),
-              child: Semantics(
-                liveRegion: true,
-                label: message,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Material(
-                    color: scheme.onSurface,
-                    elevation: 12,
-                    shadowColor: Colors.black38,
-                    shape: AppShape.all(AppCorner.md),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 13,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            LucideIcons.info,
-                            size: 17,
-                            color: scheme.surface,
-                          ),
-                          const SizedBox(width: 9),
-                          Flexible(
-                            child: Text(
-                              message,
-                              style: TextStyle(
-                                color: scheme.surface,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: _TopNoticeCard(
+            key: UniqueKey(),
+            message: message,
+            tone: resolvedTone,
+            duration: duration,
+            onDismissed: () {
+              if (!identical(_activeTopNotice, entry)) return;
+              entry.remove();
+              _activeTopNotice = null;
+            },
           ),
         ),
       );
@@ -135,12 +139,346 @@ void showTopNotice(
   );
   _activeTopNotice = entry;
   overlay.insert(entry);
-  _activeTopNoticeTimer = Timer(duration, () {
-    if (!identical(_activeTopNotice, entry)) return;
-    entry.remove();
-    _activeTopNotice = null;
-    _activeTopNoticeTimer = null;
+}
+
+class _TopNoticeCard extends StatefulWidget {
+  const _TopNoticeCard({
+    super.key,
+    required this.message,
+    required this.tone,
+    required this.duration,
+    required this.onDismissed,
   });
+
+  final String message;
+  final TopNoticeTone tone;
+  final Duration duration;
+  final VoidCallback onDismissed;
+
+  @override
+  State<_TopNoticeCard> createState() => _TopNoticeCardState();
+}
+
+class _TopNoticeCardState extends State<_TopNoticeCard>
+    with TickerProviderStateMixin {
+  late final AnimationController _visibilityController;
+  late final AnimationController _countdownController;
+  double _dragOffsetY = 0;
+  bool _dismissing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _visibilityController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 180),
+    )..forward();
+
+    _countdownController = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    )
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _dismiss();
+        }
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _visibilityController.dispose();
+    _countdownController.dispose();
+    super.dispose();
+  }
+
+  void _dismiss() {
+    if (_dismissing || !mounted) return;
+    _dismissing = true;
+    _countdownController.stop();
+    _visibilityController.reverse().whenComplete(() {
+      if (mounted) widget.onDismissed();
+    });
+  }
+
+  void _handleDragStart(DragStartDetails _) {
+    if (_dismissing) return;
+    _countdownController.stop();
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    if (_dismissing) return;
+    final next = _dragOffsetY + details.delta.dy;
+    setState(() {
+      // Allow free upward swipe, gentle resistance downward.
+      _dragOffsetY = next < 0 ? next.clamp(-72.0, 0.0) : next.clamp(0.0, 8.0);
+    });
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    if (_dismissing) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dragOffsetY < -22 || velocity < -240) {
+      _dismiss();
+    } else {
+      setState(() => _dragOffsetY = 0);
+      if (_countdownController.status != AnimationStatus.completed) {
+        _countdownController.forward();
+      }
+    }
+  }
+
+  ({IconData icon, Color accent, Color badgeBg, Color iconColor}) _palette(
+    BuildContext context,
+  ) {
+    final isDark = context.isDark;
+    final primary = Theme.of(context).colorScheme.primary;
+    switch (widget.tone) {
+      case TopNoticeTone.success:
+        return (
+          icon: LucideIcons.check,
+          accent: isDark ? const Color(0xFF34D399) : const Color(0xFF10B981),
+          badgeBg: isDark
+              ? const Color(0xFF10B981).withValues(alpha: 0.20)
+              : const Color(0xFFD1FAE5),
+          iconColor: isDark
+              ? const Color(0xFF34D399)
+              : const Color(0xFF059669),
+        );
+      case TopNoticeTone.info:
+        final fg = adaptiveForegroundColor(context, primary);
+        return (
+          icon: LucideIcons.info,
+          accent: fg,
+          badgeBg: fg.withValues(alpha: isDark ? 0.20 : 0.14),
+          iconColor: fg,
+        );
+      case TopNoticeTone.warning:
+        return (
+          icon: LucideIcons.alertTriangle,
+          accent: isDark ? const Color(0xFFFBBF24) : const Color(0xFFF59E0B),
+          badgeBg: isDark
+              ? const Color(0xFFF59E0B).withValues(alpha: 0.20)
+              : const Color(0xFFFEF3C7),
+          iconColor: isDark
+              ? const Color(0xFFFBBF24)
+              : const Color(0xFFD97706),
+        );
+      case TopNoticeTone.error:
+        return (
+          icon: LucideIcons.xCircle,
+          accent: isDark ? const Color(0xFFF87171) : const Color(0xFFEF4444),
+          badgeBg: isDark
+              ? const Color(0xFFEF4444).withValues(alpha: 0.20)
+              : const Color(0xFFFEE2E2),
+          iconColor: isDark
+              ? const Color(0xFFF87171)
+              : const Color(0xFFDC2626),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final palette = _palette(context);
+    final surfaceColor = isDark
+        ? const Color(0xFF1E2026).withValues(alpha: 0.88)
+        : Colors.white.withValues(alpha: 0.88);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : palette.accent.withValues(alpha: 0.20);
+    final textColor = isDark
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final shape = AppShape.all(AppCorner.lg);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragStart: _handleDragStart,
+      onVerticalDragUpdate: _handleDragUpdate,
+      onVerticalDragEnd: _handleDragEnd,
+      child: AnimatedBuilder(
+        animation: _visibilityController,
+        builder: (context, child) {
+          final curve = _dismissing
+              ? Curves.easeInCubic.transform(_visibilityController.value)
+              : Curves.easeOutCubic.transform(_visibilityController.value);
+          return Opacity(
+            opacity: curve.clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(0, -14 * (1 - curve) + _dragOffsetY),
+              child: Transform.scale(
+                scale: 0.96 + 0.04 * curve,
+                child: child,
+              ),
+            ),
+          );
+        },
+        child: Semantics(
+          liveRegion: true,
+          label: widget.message,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: shape,
+                shadows: isDark
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.48),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                      ]
+                    : [
+                        BoxShadow(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.11),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                        BoxShadow(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
+              child: ClipPath.shape(
+                shape: shape,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: RepaintBoundary(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: surfaceColor,
+                                shape: AppShape.all(
+                                  AppCorner.lg,
+                                  border: borderColor,
+                                  width: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 10, 14, 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: palette.badgeBg,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                palette.icon,
+                                size: 13.5,
+                                color: palette.iconColor,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                widget.message,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: textColor,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 2.5,
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: const ValueKey('top-notice-countdown'),
+                            painter: _TopNoticeCountdownPainter(
+                              animation: _countdownController,
+                              color: palette.accent,
+                              trackColor: palette.accent.withValues(
+                                alpha: isDark ? 0.16 : 0.12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopNoticeCountdownPainter extends CustomPainter {
+  _TopNoticeCountdownPainter({
+    required this.animation,
+    required this.color,
+    required this.trackColor,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(Offset.zero & size, trackPaint);
+
+    final remaining = (1.0 - animation.value).clamp(0.0, 1.0);
+    final width = size.width * remaining;
+    if (width <= 0) return;
+
+    final fillPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    canvas.drawRRect(
+      RRect.fromLTRBAndCorners(
+        0,
+        0,
+        width,
+        size.height,
+        topRight: const Radius.circular(2),
+        bottomRight: const Radius.circular(2),
+      ),
+      fillPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TopNoticeCountdownPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.animation != animation;
 }
 
 class PageHeader extends StatelessWidget {
