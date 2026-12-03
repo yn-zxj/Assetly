@@ -481,7 +481,9 @@ class _AddSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: selected ? '自选主题色 ${AppController.accentHex(customColor!)}' : '自选主题色',
+      label: selected
+          ? '自选主题色 ${AppController.accentHex(customColor!)}'
+          : '自选主题色',
       child: ElasticPress(
         maxGrowth: 6,
         child: GestureDetector(
@@ -536,63 +538,60 @@ Future<void> _pickCustom(
   final picked = await showAssetlySheet<Color>(
     context,
     StatefulBuilder(
-      builder: (sheetContext, setLocal) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader(title: '自选主题色', subtitle: '整站强调色与卡片色调会一起变化'),
-            Center(
-              child: Container(
-                width: 84,
-                height: 84,
-                decoration: BoxDecoration(
-                  color: hsv.toColor(),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  LucideIcons.palette,
-                  size: 30,
-                  color:
-                      ThemeData.estimateBrightnessForColor(hsv.toColor()) ==
-                          Brightness.dark
-                      ? Colors.white
-                      : Colors.black,
-                ),
+      builder: (sheetContext, setLocal) => ListView(
+        padding: const EdgeInsets.fromLTRB(20, edgeFadeExtent, 20, 28),
+        shrinkWrap: true,
+        children: [
+          const SheetHeader(title: '自选主题色', subtitle: '整站强调色与卡片色调会一起变化'),
+          Center(
+            child: Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                color: hsv.toColor(),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                LucideIcons.palette,
+                size: 30,
+                color:
+                    ThemeData.estimateBrightnessForColor(hsv.toColor()) ==
+                        Brightness.dark
+                    ? Colors.white
+                    : Colors.black,
               ),
             ),
-            const SizedBox(height: 18),
-            _SliderLabel(label: '色相', value: hsv.hue.round().toString()),
-            Slider(
-              value: hsv.hue,
-              min: 0,
-              max: 360,
-              activeColor: hsv.toColor(),
-              onChanged: (value) {
-                setLocal(() => hsv = hsv.withHue(value));
-              },
-            ),
-            _SliderLabel(
-              label: '饱和度',
-              value: '${(hsv.saturation * 100).round()}%',
-            ),
-            Slider(
-              value: hsv.saturation,
-              min: .2,
-              max: 1,
-              activeColor: hsv.toColor(),
-              onChanged: (value) {
-                setLocal(() => hsv = hsv.withSaturation(value));
-              },
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: () => Navigator.pop(sheetContext, hsv.toColor()),
-              child: const Text('使用这个颜色'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 18),
+          _SliderLabel(label: '色相', value: hsv.hue.round().toString()),
+          Slider(
+            value: hsv.hue,
+            min: 0,
+            max: 360,
+            activeColor: hsv.toColor(),
+            onChanged: (value) {
+              setLocal(() => hsv = hsv.withHue(value));
+            },
+          ),
+          _SliderLabel(
+            label: '饱和度',
+            value: '${(hsv.saturation * 100).round()}%',
+          ),
+          Slider(
+            value: hsv.saturation,
+            min: .2,
+            max: 1,
+            activeColor: hsv.toColor(),
+            onChanged: (value) {
+              setLocal(() => hsv = hsv.withSaturation(value));
+            },
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: () => Navigator.pop(sheetContext, hsv.toColor()),
+            child: const Text('使用这个颜色'),
+          ),
+        ],
       ),
     ),
     maxHeight: .72,

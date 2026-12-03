@@ -8,15 +8,6 @@ import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 
-const medicineTypeOptions = <SelectOption<String>>[
-  SelectOption('internal', '内服', icon: LucideIcons.pill),
-  SelectOption('external', '外用', icon: LucideIcons.cross),
-  SelectOption('emergency', '急救', icon: LucideIcons.heartPulse),
-  SelectOption('injection', '注射', icon: LucideIcons.syringe),
-  SelectOption('inhaled', '吸入', icon: LucideIcons.wind),
-  SelectOption('ophthalmic', '眼用', icon: LucideIcons.eye),
-];
-
 Future<bool> showMedicineForm(
   BuildContext context, {
   Medicine? medicine,
@@ -80,10 +71,22 @@ class _MedicineFormState extends State<_MedicineForm> {
   late final endDate = TextEditingController(
     text: widget.medicine?.durationEnd ?? '',
   );
-  late String type =
-      widget.preset?['medicineType'] ??
-      widget.medicine?.medicineType ??
-      'internal';
+  late final initialCategory = widget.medicine == null
+      ? null
+      : widget.controller.categoryForMedicine(widget.medicine!);
+  late final initialType = initialCategory?.id ?? _initialType();
+  late String type = initialType;
+
+  String _initialType() {
+    if (widget.medicine != null) return '';
+    final preferred = widget.preset?['medicineType'] ?? 'internal';
+    return widget.controller.medicineCategories.any(
+          (category) => category.id == preferred,
+        )
+        ? preferred
+        : '';
+  }
+
   late String unit = widget.preset?['unit'] ?? widget.medicine?.unit ?? '片';
   late bool _iconCustomized = _hasExplicitIcon();
   late String icon = _resolveInitialIcon();
@@ -112,7 +115,11 @@ class _MedicineFormState extends State<_MedicineForm> {
       final slug = itemIconSlug(existingIcon);
       if (slug != null) return itemIconValue(slug);
     }
-    return medicineTypeIconValue(type, unit: unit, name: name.text);
+    return medicineTypeIconValue(
+      widget.medicine?.medicineType ?? type,
+      unit: unit,
+      name: name.text,
+    );
   }
 
   void _syncAutoIcon() {
@@ -155,267 +162,258 @@ class _MedicineFormState extends State<_MedicineForm> {
   @override
   Widget build(BuildContext context) {
     final state = widget.controller;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SheetHeader(
-              title: widget.medicine == null ? '添加药品' : '修改药品',
-              subtitle: '药品信息和提醒计划只保存在本机',
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 20),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SheetHeader(
+            title: widget.medicine == null ? '添加药品' : '修改药品',
+            subtitle: '药品信息和提醒计划只保存在本机',
+          ),
+          _group('基本信息', [
+            TextField(
+              controller: name,
+              onChanged: (_) {
+                if (!_iconCustomized) {
+                  setState(_syncAutoIcon);
+                }
+              },
+              decoration: const InputDecoration(
+                labelText: '药品名称 *',
+                hintText: '如：布洛芬缓释胶囊',
+              ),
             ),
-            _group('基本信息', [
-              TextField(
-                controller: name,
-                onChanged: (_) {
-                  if (!_iconCustomized) {
-                    setState(_syncAutoIcon);
-                  }
-                },
-                decoration: const InputDecoration(
-                  labelText: '药品名称 *',
-                  hintText: '如：布洛芬缓释胶囊',
+            AssetIconPicker(
+              value: icon,
+              title: '药品图标',
+              subtitle: '按剂型自动匹配，也可点击自选统一图标',
+              sheetTitle: '选择药品图标',
+              onChanged: (value) => setState(() {
+                icon = value;
+                _iconCustomized = true;
+              }),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: AppDateField(label: '有效期', controller: expiry),
                 ),
-              ),
-              AssetIconPicker(
-                value: icon,
-                title: '药品图标',
-                subtitle: '按剂型自动匹配，也可点击自选统一图标',
-                sheetTitle: '选择药品图标',
-                onChanged: (value) => setState(() {
-                  icon = value;
-                  _iconCustomized = true;
-                }),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppDateField(label: '有效期', controller: expiry),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: AppSelectField<String>(
+                    label: '药品分类',
+                    value: type,
+                    options: [
+                      const SelectOption('', '未分类'),
+                      for (final category in state.medicineCategories)
+                        SelectOption(category.id, category.name),
+                    ],
+                    onChanged: (value) => setState(() {
+                      type = value;
+                      _syncAutoIcon();
+                    }),
                   ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: AppSelectField<String>(
-                      label: '类型',
-                      value: type,
-                      options: medicineTypeOptions,
+                ),
+              ],
+            ),
+            TextField(
+              controller: instructions,
+              minLines: 2,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '服用/使用说明',
+                hintText: '如：每日2次，每次1粒，饭后服用',
+                alignLabelWithHint: true,
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: quantity,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: '剩余数量'),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: AppSelectField<String>(
+                    label: '单位',
+                    value: unit,
+                    options: const [
+                      SelectOption('片', '片'),
+                      SelectOption('粒', '粒'),
+                      SelectOption('袋', '袋'),
+                      SelectOption('支', '支'),
+                      SelectOption('瓶', '瓶'),
+                      SelectOption('盒', '盒'),
+                      SelectOption('毫升', '毫升'),
+                    ],
+                    onChanged: (value) => setState(() {
+                      unit = value;
+                      _syncAutoIcon();
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: TextField(
+                    controller: manufacturer,
+                    decoration: const InputDecoration(labelText: '生产厂商'),
+                  ),
+                ),
+              ],
+            ),
+          ]),
+          const SizedBox(height: 10),
+          _group('购买信息', [
+            TextField(
+              controller: barcode,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '药品条码',
+                prefixIcon: Icon(LucideIcons.scanLine, size: 18),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: AppDateField(label: '购买日期', controller: purchaseDate),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: TextField(
+                    controller: price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: '价格',
+                      prefixText: '¥ ',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            AppSelectField<String>(
+              label: '存放位置',
+              value: locationId,
+              options: [
+                const SelectOption('', '暂不设置'),
+                ...state.locations.map(
+                  (location) => SelectOption(location.id, location.fullPath),
+                ),
+              ],
+              onChanged: (value) => setState(() => locationId = value),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          ShadCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.bell,
+                      size: 19,
+                      color: context.colors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '用药提醒',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            '仅为当前正在服用的药品创建提醒',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: taking,
                       onChanged: (value) => setState(() {
-                        type = value;
-                        _syncAutoIcon();
+                        taking = value;
+                        if (taking && times.isEmpty) times.add('08:00');
                       }),
                     ),
-                  ),
-                ],
-              ),
-              TextField(
-                controller: instructions,
-                minLines: 2,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: '服用/使用说明',
-                  hintText: '如：每日2次，每次1粒，饭后服用',
-                  alignLabelWithHint: true,
+                  ],
                 ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: quantity,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(labelText: '剩余数量'),
-                    ),
+                if (taking) ...[
+                  const SizedBox(height: 12),
+                  AppSelectField<String>(
+                    label: '用药频率',
+                    value: frequency,
+                    options: const [
+                      SelectOption('daily', '每天'),
+                      SelectOption('weekly', '每周'),
+                      SelectOption('interval', '间隔天数'),
+                      SelectOption('as_needed', '按需服用'),
+                    ],
+                    onChanged: (value) => setState(() => frequency = value),
                   ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: AppSelectField<String>(
-                      label: '单位',
-                      value: unit,
-                      options: const [
-                        SelectOption('片', '片'),
-                        SelectOption('粒', '粒'),
-                        SelectOption('袋', '袋'),
-                        SelectOption('支', '支'),
-                        SelectOption('瓶', '瓶'),
-                        SelectOption('盒', '盒'),
-                        SelectOption('毫升', '毫升'),
-                      ],
-                      onChanged: (value) => setState(() {
-                        unit = value;
-                        _syncAutoIcon();
-                      }),
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: TextField(
-                      controller: manufacturer,
-                      decoration: const InputDecoration(labelText: '生产厂商'),
-                    ),
-                  ),
-                ],
-              ),
-            ]),
-            const SizedBox(height: 10),
-            _group('购买信息', [
-              TextField(
-                controller: barcode,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: '药品条码',
-                  prefixIcon: Icon(LucideIcons.scanLine, size: 18),
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppDateField(
-                      label: '购买日期',
-                      controller: purchaseDate,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: TextField(
-                      controller: price,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: '价格',
-                        prefixText: '¥ ',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              AppSelectField<String>(
-                label: '存放位置',
-                value: locationId,
-                options: [
-                  const SelectOption('', '暂不设置'),
-                  ...state.locations.map(
-                    (location) => SelectOption(location.id, location.fullPath),
-                  ),
-                ],
-                onChanged: (value) => setState(() => locationId = value),
-              ),
-            ]),
-            const SizedBox(height: 10),
-            ShadCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                  const SizedBox(height: 12),
+                  Text('用药时间', style: Theme.of(context).textTheme.labelLarge),
+                  const SizedBox(height: 7),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
                     children: [
-                      Icon(
-                        LucideIcons.bell,
-                        size: 19,
-                        color: context.colors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '用药提醒',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              '仅为当前正在服用的药品创建提醒',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
+                      ...times.asMap().entries.map(
+                        (entry) => InputChip(
+                          avatar: const Icon(LucideIcons.clock3, size: 15),
+                          label: Text(entry.value),
+                          onPressed: () => _changeTime(entry.key),
+                          onDeleted: () =>
+                              setState(() => times.removeAt(entry.key)),
                         ),
                       ),
-                      Switch(
-                        value: taking,
-                        onChanged: (value) => setState(() {
-                          taking = value;
-                          if (taking && times.isEmpty) times.add('08:00');
-                        }),
+                      ActionChip(
+                        avatar: const Icon(LucideIcons.plus, size: 15),
+                        label: const Text('添加'),
+                        onPressed: _addTime,
                       ),
                     ],
                   ),
-                  if (taking) ...[
-                    const SizedBox(height: 12),
-                    AppSelectField<String>(
-                      label: '用药频率',
-                      value: frequency,
-                      options: const [
-                        SelectOption('daily', '每天'),
-                        SelectOption('weekly', '每周'),
-                        SelectOption('interval', '间隔天数'),
-                        SelectOption('as_needed', '按需服用'),
-                      ],
-                      onChanged: (value) => setState(() => frequency = value),
-                    ),
-                    const SizedBox(height: 12),
-                    Text('用药时间', style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 7),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
-                      children: [
-                        ...times.asMap().entries.map(
-                          (entry) => InputChip(
-                            avatar: const Icon(LucideIcons.clock3, size: 15),
-                            label: Text(entry.value),
-                            onPressed: () => _changeTime(entry.key),
-                            onDeleted: () =>
-                                setState(() => times.removeAt(entry.key)),
-                          ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppDateField(
+                          label: '开始日期',
+                          controller: startDate,
                         ),
-                        ActionChip(
-                          avatar: const Icon(LucideIcons.plus, size: 15),
-                          label: const Text('添加'),
-                          onPressed: _addTime,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppDateField(
-                            label: '开始日期',
-                            controller: startDate,
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: AppDateField(
-                            label: '结束日期',
-                            controller: endDate,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: AppDateField(label: '结束日期', controller: endDate),
+                      ),
+                    ],
+                  ),
                 ],
-              ),
+              ],
             ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _save,
-                icon: const Icon(LucideIcons.save, size: 18),
-                label: Text(widget.medicine == null ? '添加药品' : '保存修改'),
-              ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(LucideIcons.save, size: 18),
+              label: Text(widget.medicine == null ? '添加药品' : '保存修改'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -486,7 +484,9 @@ class _MedicineFormState extends State<_MedicineForm> {
         'resale_amount': 0,
       },
       {
-        'medicine_type': type,
+        'medicine_type': type == initialType && initialCategory != null
+            ? widget.medicine!.medicineType
+            : type,
         'expiry_date': expiry.text.trim(),
         'dosage_instructions': instructions.text.trim(),
         'remaining_quantity': double.tryParse(quantity.text) ?? 0,

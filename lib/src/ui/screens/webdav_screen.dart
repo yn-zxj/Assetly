@@ -103,6 +103,7 @@ class _WebDavScreenState extends State<WebDavScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: const Text('下载并恢复备份？'),
         content: const Text('云端备份将导入当前应用，相同记录会被云端内容覆盖，本地其他记录会保留。'),
         actions: [

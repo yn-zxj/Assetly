@@ -40,34 +40,32 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: subPageAppBar(context, title: '智能拍照录入'),
-    body: VerticalEdgeFade(
-      child: ListView(
-        padding: pagePadding,
-        children: [
-          SegmentedButton<EntryMode>(
-            segments: const [
-              ButtonSegment(
-                value: EntryMode.barcode,
-                icon: Icon(LucideIcons.scanLine),
-                label: Text('条码 / 药监码速扫'),
-              ),
-              ButtonSegment(
-                value: EntryMode.ai,
-                icon: Icon(LucideIcons.sparkles),
-                label: Text('多模态 AI 拍照'),
-              ),
-            ],
-            selected: {mode},
-            onSelectionChanged: (s) => setState(() => mode = s.first),
-            showSelectedIcon: false,
-          ),
-          const SizedBox(height: 16),
-          if (mode == EntryMode.barcode)
-            _barcodePane(context)
-          else
-            _aiPane(context),
-        ],
-      ),
+    body: ListView(
+      padding: pagePadding,
+      children: [
+        SegmentedButton<EntryMode>(
+          segments: const [
+            ButtonSegment(
+              value: EntryMode.barcode,
+              icon: Icon(LucideIcons.scanLine),
+              label: Text('条码 / 药监码速扫'),
+            ),
+            ButtonSegment(
+              value: EntryMode.ai,
+              icon: Icon(LucideIcons.sparkles),
+              label: Text('多模态 AI 拍照'),
+            ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (s) => setState(() => mode = s.first),
+          showSelectedIcon: false,
+        ),
+        const SizedBox(height: 16),
+        if (mode == EntryMode.barcode)
+          _barcodePane(context)
+        else
+          _aiPane(context),
+      ],
     ),
   );
 
@@ -270,33 +268,26 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
     final c = TextEditingController();
     final value = await showAssetlySheet<String>(
       context,
-      Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          MediaQuery.viewInsetsOf(context).bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SheetHeader(title: '手动输入条码'),
-            TextField(
-              controller: c,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: 'EAN / UPC / 药监码'),
+      ListView(
+        padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 20),
+        shrinkWrap: true,
+        children: [
+          const SheetHeader(title: '手动输入条码'),
+          TextField(
+            controller: c,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(hintText: 'EAN / UPC / 药监码'),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context, c.text.trim()),
+              child: const Text('确认'),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, c.text.trim()),
-                child: const Text('确认'),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
     if (value != null && value.isNotEmpty) setState(() => barcode = value);
@@ -382,48 +373,45 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
 
     return showAssetlySheet<bool>(
       context,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader(title: 'AI 识别完成', subtitle: '请确认保存位置，识别有误时可手动切换'),
-            ShadCard(
-              color: context.colors.muted,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    result.isMedicine ? LucideIcons.pill : LucideIcons.package,
-                    color: context.colors.primary,
+      ListView(
+        padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 20),
+        shrinkWrap: true,
+        children: [
+          const SheetHeader(title: 'AI 识别完成', subtitle: '请确认保存位置，识别有误时可手动切换'),
+          ShadCard(
+            color: context.colors.muted,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  result.isMedicine ? LucideIcons.pill : LucideIcons.package,
+                  color: context.colors.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        result.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        result.isMedicine ? '初步判断：药品' : '初步判断：普通物品',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          result.name,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          result.isMedicine ? '初步判断：药品' : '初步判断：普通物品',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            destinationButton(medicine: result.isMedicine),
-            const SizedBox(height: 8),
-            destinationButton(medicine: !result.isMedicine),
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+          destinationButton(medicine: result.isMedicine),
+          const SizedBox(height: 8),
+          destinationButton(medicine: !result.isMedicine),
+        ],
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'state/app_controller.dart';
 import 'theme/assetly_theme.dart';
 import 'ui/app_shell.dart';
+import 'ui/widgets/common.dart';
 
 class AssetlyApp extends StatelessWidget {
   const AssetlyApp({super.key, required this.controller});
@@ -29,23 +30,11 @@ class AssetlyApp extends StatelessWidget {
         themeMode: controller.themeMode,
         themeAnimationDuration: const Duration(milliseconds: 320),
         themeAnimationCurve: Curves.easeOutCubic,
-        scrollBehavior: const _AppScrollBehavior(),
+        scrollBehavior: const AssetlyScrollBehavior(),
         home: AppShell(controller: controller),
       ),
     ),
   );
-}
-
-/// Hides platform scrollbars while keeping wheel and trackpad scrolling.
-class _AppScrollBehavior extends MaterialScrollBehavior {
-  const _AppScrollBehavior();
-
-  @override
-  Widget buildScrollbar(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) => child;
 }
 
 class AppScope extends InheritedNotifier<AppController> {

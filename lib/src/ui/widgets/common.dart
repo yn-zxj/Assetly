@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
@@ -13,7 +12,9 @@ import 'item_icon.dart';
 export 'elastic_press.dart';
 export 'item_icon.dart';
 
-const pagePadding = EdgeInsets.fromLTRB(16, 4, 16, 96);
+const edgeFadeExtent = 12.0;
+const pagePadding = EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 40);
+const sheetPadding = EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 24);
 const _topNoticePageOffset = 80.0;
 
 /// Formats a CNY figure using Chinese compact units (`¥5.24万` instead of `¥52.4K`).
@@ -156,7 +157,7 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 10, 16, 8),
+    padding: const EdgeInsets.fromLTRB(20, edgeFadeExtent, 16, 8),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -438,12 +439,10 @@ class SubPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: context.colors.background,
     appBar: subPageAppBar(context, title: title, actions: actions),
-    body: VerticalEdgeFade(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 40),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        children: children,
-      ),
+    body: ListView(
+      padding: pagePadding,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: children,
     ),
   );
 }
@@ -826,7 +825,12 @@ Future<T?> showAssetlySheet<T>(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * maxHeight,
       ),
-      child: child,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: child,
+      ),
     ),
   ),
 );
@@ -866,184 +870,59 @@ class PillFilterOption<T> {
   final String label;
 }
 
-/// Smoothly fades the left and/or right edges of a horizontally scrollable child
-/// using [ShaderMask] (`BlendMode.dstIn`) whenever overflow content exists
-/// off-screen, avoiding hard-chopped chips or labels.
-class HorizontalEdgeFade extends StatefulWidget {
-  const HorizontalEdgeFade({
-    super.key,
-    required this.child,
-    this.fadeWidth = 24,
-  });
-
-  final Widget child;
-  final double fadeWidth;
+/// Keeps a short fade at both edges of each scroll viewport.
+class AssetlyScrollBehavior extends MaterialScrollBehavior {
+  const AssetlyScrollBehavior();
 
   @override
-  State<HorizontalEdgeFade> createState() => _HorizontalEdgeFadeState();
-}
-
-class _HorizontalEdgeFadeState extends State<HorizontalEdgeFade> {
-  bool _fadeLeft = false;
-  bool _fadeRight = false;
-
-  void _updateMetrics(ScrollMetrics metrics) {
-    if (metrics.axis != Axis.horizontal) return;
-    final nextLeft = metrics.pixels > 2.0;
-    final nextRight =
-        metrics.maxScrollExtent > 2.0 &&
-        metrics.pixels < metrics.maxScrollExtent - 2.0;
-    if (nextLeft == _fadeLeft && nextRight == _fadeRight) return;
-    _fadeLeft = nextLeft;
-    _fadeRight = nextRight;
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
-      setState(() {});
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
-      });
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    // The text editor lays out glyphs right up to the viewport edges.
+    if (context.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return child;
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (notification) {
-        _updateMetrics(notification.metrics);
-        return false;
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          _updateMetrics(notification.metrics);
-          return false;
-        },
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) {
-            if (!_fadeLeft && !_fadeRight) {
-              return const LinearGradient(
-                colors: [Colors.black, Colors.black],
-              ).createShader(bounds);
-            }
-            final width = bounds.width <= 0 ? 1.0 : bounds.width;
-            final stop = (widget.fadeWidth / width).clamp(0.0, 0.45);
-            return LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                _fadeLeft ? Colors.transparent : Colors.black,
-                Colors.black,
-                Colors.black,
-                _fadeRight ? Colors.transparent : Colors.black,
-              ],
-              stops: [0.0, stop, 1.0 - stop, 1.0],
-            ).createShader(bounds);
-          },
-          child: widget.child,
-        ),
-      ),
+    return ScrollEdgeFade(
+      axis: axisDirectionToAxis(details.direction),
+      child: child,
     );
   }
 }
 
-/// Softens the top and/or bottom edge of a vertically scrolling page with a
-/// canvas-coloured gradient veil, so content dissolves under the app bar and
-/// the gesture/navigation bar instead of being hard-cut.
-///
-/// Main tabs get this from [AppShell]; sub-pages (which build their own
-/// `Scaffold`) wrap their body with this so the treatment is uniform app-wide.
-/// The veils are [IgnorePointer]s, so they never block scrolling or taps.
-class VerticalEdgeFade extends StatelessWidget {
-  const VerticalEdgeFade({
-    super.key,
-    required this.child,
-    this.top = true,
-    this.bottom = true,
-    this.topHeight,
-    this.bottomHeight,
-    this.color,
-  });
+class ScrollEdgeFade extends StatelessWidget {
+  const ScrollEdgeFade({super.key, required this.axis, required this.child});
 
+  final Axis axis;
   final Widget child;
 
-  /// Draw the veil under the app bar.
-  final bool top;
-
-  /// Draw the veil above the system gesture / navigation bar.
-  final bool bottom;
-
-  /// Overrides [topHeight]; defaults to 12dp (the app bar already covers the
-  /// status bar on sub-pages).
-  final double? topHeight;
-
-  /// Overrides [bottomHeight]; defaults to the bottom safe area + 20dp.
-  final double? bottomHeight;
-
-  /// Base colour of the veil; defaults to the page canvas.
-  final Color? color;
-
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.paddingOf(context);
-    final canvas = color ?? context.colors.background;
-    final topH = topHeight ?? 26.0;
-    final bottomH = bottomHeight ?? (padding.bottom + 40.0);
-    return Stack(
-      children: [
-        child,
-        if (top)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: topH,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      canvas,
-                      canvas.withValues(alpha: .55),
-                      canvas.withValues(alpha: 0),
-                    ],
-                    stops: const [0.0, 0.62, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (bottom)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: bottomH,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      canvas.withValues(alpha: 0),
-                      canvas.withValues(alpha: .74),
-                      canvas.withValues(alpha: .96),
-                      canvas,
-                    ],
-                    stops: const [0.0, 0.42, 0.76, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
+    final vertical = axis == Axis.vertical;
+    final start = vertical ? Alignment.topCenter : Alignment.centerLeft;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        final size = vertical ? bounds.height : bounds.width;
+        final stop = (edgeFadeExtent / size).clamp(0.0, .45);
+        return LinearGradient(
+          begin: start,
+          end: -start,
+          colors: const [
+            Colors.transparent,
+            Colors.black,
+            Colors.black,
+            Colors.transparent,
+          ],
+          stops: [0, stop, 1 - stop, 1],
+        ).createShader(bounds);
+      },
+      child: child,
     );
   }
 }
 
-/// Horizontal pill filter with a soft colour transition between options.
 class PillFilterBar<T> extends StatelessWidget {
   const PillFilterBar({
     super.key,
@@ -1063,61 +942,55 @@ class PillFilterBar<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
-    child: HorizontalEdgeFade(
-      fadeWidth: 24,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: padding,
-        itemCount: options.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final option = options[index];
-          final selected = option.value == value;
-          final brightness = Theme.of(context).brightness;
-          final animate = TickerMode.valuesOf(context).enabled;
-          return ElasticPress(
-            maxGrowth: 4,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(option.value),
-              child: AnimatedContainer(
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: padding.add(
+        const EdgeInsets.symmetric(horizontal: edgeFadeExtent),
+      ),
+      itemCount: options.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      itemBuilder: (context, index) {
+        final option = options[index];
+        final selected = option.value == value;
+        final brightness = Theme.of(context).brightness;
+        final animate = TickerMode.valuesOf(context).enabled;
+        return ElasticPress(
+          maxGrowth: 4,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(option.value),
+            child: AnimatedContainer(
+              key: ValueKey(brightness),
+              duration: animate
+                  ? const Duration(milliseconds: 260)
+                  : Duration.zero,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: ShapeDecoration(
+                color: selected ? context.colors.primary : context.colors.muted,
+                shape: AppShape.pill,
+              ),
+              child: AnimatedDefaultTextStyle(
                 key: ValueKey(brightness),
                 duration: animate
-                    ? const Duration(milliseconds: 260)
+                    ? const Duration(milliseconds: 200)
                     : Duration.zero,
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                decoration: ShapeDecoration(
+                curve: Curves.easeOut,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.15,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   color: selected
-                      ? context.colors.primary
-                      : context.colors.muted,
-                  shape: AppShape.pill,
+                      ? context.colors.onPrimary
+                      : context.colors.mutedForeground,
                 ),
-                child: AnimatedDefaultTextStyle(
-                  key: ValueKey(brightness),
-                  duration: animate
-                      ? const Duration(milliseconds: 200)
-                      : Duration.zero,
-                  curve: Curves.easeOut,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.15,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected
-                        ? context.colors.onPrimary
-                        : context.colors.mutedForeground,
-                  ),
-                  child: Text(option.label),
-                ),
+                child: Text(option.label),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     ),
   );
 }
@@ -1180,15 +1053,17 @@ class AppSelectField<T> extends StatelessWidget {
   Future<void> _open(BuildContext context) async {
     final result = await showAssetlySheet<T>(
       context,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            SheetHeader(title: '选择$label'),
-            ...options.map(
-              (option) => Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+      ListView(
+        padding: sheetPadding,
+        shrinkWrap: true,
+        children: [
+          SheetHeader(title: '选择$label'),
+          ...options.map(
+            (option) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              // Paint ListTile ink inside the scroll viewport's fade.
+              child: Material(
+                type: MaterialType.transparency,
                 child: ListTile(
                   shape: AppShape.all(AppCorner.md),
                   tileColor: option.value == value
@@ -1209,8 +1084,8 @@ class AppSelectField<T> extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
       maxHeight: .68,
     );

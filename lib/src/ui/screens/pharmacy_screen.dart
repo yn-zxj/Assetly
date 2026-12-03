@@ -5,6 +5,7 @@ import '../../app.dart';
 import '../../data/models.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
+import 'category_management_screen.dart';
 import 'medicine_detail_screen.dart';
 import 'medicine_form.dart';
 
@@ -16,16 +17,21 @@ class PharmacyScreen extends StatefulWidget {
 }
 
 class _PharmacyScreenState extends State<PharmacyScreen> {
-  String filter = 'all';
+  String? filter;
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final taking = state.takingMedicines;
     final completed = taking.where(state.wasTakenToday).length;
-    final visible = state.medicines
-        .where((medicine) => filter == 'all' || medicine.medicineType == filter)
-        .toList();
+    final activeFilter =
+        filter == '' || state.medicineCategories.any((c) => c.id == filter)
+        ? filter
+        : null;
+    final visible = state.medicines.where((medicine) {
+      final category = state.categoryForMedicine(medicine);
+      return activeFilter == null || (category?.id ?? '') == activeFilter;
+    }).toList();
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -34,6 +40,18 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
               title: '家庭药箱',
               subtitle: '${state.medicines.length} 种药品 · 本地管理',
               actions: [
+                IconAction(
+                  icon: LucideIcons.tags,
+                  tooltip: '管理药品分类',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CategoryManagementScreen(
+                        initialKind: CategoryKind.medicine,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 IconAction(
                   icon: LucideIcons.plus,
                   tooltip: '添加药品',
@@ -62,15 +80,14 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
                   '常备家庭药箱',
                   subtitle: '${state.medicines.length} 种药品',
                 ),
-                PillFilterBar<String>(
-                  value: filter,
+                PillFilterBar<String?>(
+                  value: activeFilter,
                   onChanged: (value) => setState(() => filter = value),
                   options: [
-                    const PillFilterOption('all', '全部'),
-                    ...medicineTypeOptions.map(
-                      (option) =>
-                          PillFilterOption(option.value, option.label),
-                    ),
+                    const PillFilterOption(null, '全部'),
+                    for (final category in state.medicineCategories)
+                      PillFilterOption(category.id, category.name),
+                    const PillFilterOption('', '未分类'),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -281,9 +298,7 @@ class _MedicineTile extends StatelessWidget {
         : isExpiringSoon
         ? amber
         : context.colors.primary;
-    final option = medicineTypeOptions
-        .where((item) => item.value == medicine.medicineType)
-        .firstOrNull;
+    final category = AppScope.of(context).categoryForMedicine(medicine);
     return ShadCard(
       padding: const EdgeInsets.all(11),
       borderColor: isExpired ? errorColor.withValues(alpha: .45) : null,
@@ -323,7 +338,7 @@ class _MedicineTile extends StatelessWidget {
                       AppBadge('已过期', color: errorColor),
                       const SizedBox(width: 4),
                     ],
-                    AppBadge(option?.label ?? '其他'),
+                    AppBadge(category?.name ?? '未分类'),
                   ],
                 ),
                 const SizedBox(height: 4),

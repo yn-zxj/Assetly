@@ -92,93 +92,31 @@ class _AppShellState extends State<AppShell>
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 760;
-    final viewPadding = MediaQuery.paddingOf(context);
-    final canvas = context.colors.background;
-    final topFadeHeight = viewPadding.top + 12;
-    final bottomFadeHeight = viewPadding.bottom + 88;
     return PopScope(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && index != 0) _select(0);
       },
       child: Scaffold(
-        extendBody: true,
-        body: Stack(
-          children: [
-            SafeArea(
-              top: true,
-              bottom: false,
-              child: Row(
-                children: [
-                  if (wide) _SideDock(index: index, onSelect: _select),
-                  Expanded(
-                    child: FadeTransition(
-                      opacity: _tabOpacity,
-                      child: IndexedStack(
-                        index: index,
-                        children: [
-                          TickerMode(enabled: index == 0, child: pages[0]),
-                          for (var i = 1; i < pages.length; i++) pages[i],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: topFadeHeight,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        canvas,
-                        canvas.withValues(alpha: .78),
-                        canvas.withValues(alpha: .28),
-                        canvas.withValues(alpha: 0),
-                      ],
-                      stops: [
-                        0.0,
-                        viewPadding.top / topFadeHeight,
-                        (viewPadding.top + 4) / topFadeHeight,
-                        1.0,
-                      ],
-                    ),
+        body: SafeArea(
+          bottom: false,
+          child: Row(
+            children: [
+              if (wide) _SideDock(index: index, onSelect: _select),
+              Expanded(
+                child: FadeTransition(
+                  opacity: _tabOpacity,
+                  child: IndexedStack(
+                    index: index,
+                    children: [
+                      TickerMode(enabled: index == 0, child: pages[0]),
+                      for (var i = 1; i < pages.length; i++) pages[i],
+                    ],
                   ),
                 ),
               ),
-            ),
-            if (!wide)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: bottomFadeHeight,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          canvas.withValues(alpha: 0),
-                          canvas.withValues(alpha: .72),
-                          canvas.withValues(alpha: .96),
-                          canvas,
-                        ],
-                        stops: const [0.0, 0.42, 0.74, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
         bottomNavigationBar: wide
             ? null

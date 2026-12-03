@@ -18,6 +18,7 @@ Future<void> showAppUpdateDialog(
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: edgeFadeExtent),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

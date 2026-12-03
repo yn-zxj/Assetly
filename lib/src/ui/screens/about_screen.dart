@@ -10,6 +10,7 @@ import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/update_dialog.dart';
+import 'licenses_screen.dart';
 
 class _LogLine {
   const _LogLine(this.time, this.tag, this.message, {this.accent = false});
@@ -166,226 +167,224 @@ class _AboutScreenState extends State<AboutScreen> {
 
     return Scaffold(
       appBar: subPageAppBar(context, title: '关于物语'),
-      body: VerticalEdgeFade(
-        child: ListView(
-          padding: pagePadding,
-          children: [
-            ShadCard(
-              child: Column(
-                children: [
-                  ClipRRect(
-                    // The asset already ships rounded, transparent corners; do not paint a
-                    // fills/colour behind it or those transparent corners show as a dark,
-                    // ragged ring. Just clip with the same radius and render at high quality.
-                    borderRadius: BorderRadius.circular(AppCorner.lg),
-                    child: Image.asset(
-                      'assets/app-icon.png',
+      body: ListView(
+        padding: pagePadding,
+        children: [
+          ShadCard(
+            child: Column(
+              children: [
+                ClipRRect(
+                  // The asset already ships rounded, transparent corners; do not paint a
+                  // fills/colour behind it or those transparent corners show as a dark,
+                  // ragged ring. Just clip with the same radius and render at high quality.
+                  borderRadius: BorderRadius.circular(AppCorner.lg),
+                  child: Image.asset(
+                    'assets/app-icon.png',
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (context, error, stack) => SizedBox(
                       width: 64,
                       height: 64,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.high,
-                      errorBuilder: (context, error, stack) => SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: Icon(
-                          LucideIcons.packageCheck,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 30,
-                        ),
+                      child: Icon(
+                        LucideIcons.packageCheck,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 30,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text('物语', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 4),
-                  Semantics(
-                    button: true,
-                    label: '${state.displayVersion}，打开物语开源项目',
-                    child: Tooltip(
-                      message: '打开 GitHub 开源项目',
-                      child: InkWell(
-                        onTap: () => _openProject(context),
-                        borderRadius: BorderRadius.circular(AppCorner.full),
-                        child: AppBadge(
-                          '${state.displayVersion} · Stable',
-                          icon: LucideIcons.externalLink,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '主打极简克制美学、全景家庭物品生命周期与原生精准服药提醒的资产管理工具。',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            ShadCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  SettingRow(
-                    icon: LucideIcons.refreshCw,
-                    title: '检查更新',
-                    subtitle: _updateSubtitle(state),
-                    onTap: state.checkingForUpdates
-                        ? null
-                        : () => _checkForUpdates(context, state),
-                    trailing: state.checkingForUpdates
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : state.availableUpdate != null
-                        ? AppBadge(
-                            state.availableUpdate!.tagName,
-                            color: context.colors.primary,
-                          )
-                        : null,
-                  ),
-                  const Hairline(),
-                  SettingRow(
-                    icon: LucideIcons.scale,
-                    title: '开源许可',
-                    subtitle: 'MIT License 及第三方开源组件声明',
-                    onTap: () => showLicensePage(
-                      context: context,
-                      applicationName: '物语 Assetly',
-                      applicationVersion: versionLabel,
-                      applicationLegalese: 'MIT License · Local-First',
-                    ),
-                    chevron: true,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            const SectionTitle('技术架构与数据协议'),
-            ShadCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  const _AboutRow('兼容桌面端', 'v0.3.3 SQLite / JSON'),
-                  const Hairline(),
-                  const _AboutRow(
-                    '本地引擎',
-                    'SQLite WAL · schema v${AppDatabase.schemaVersion}',
-                  ),
-                  const Hairline(),
-                  const _AboutRow('准时提醒', 'Android Exact Alarm'),
-                  const Hairline(),
-                  const _AboutRow('云端同步', 'WebDAV 自有服务端'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            SectionTitle(
-              '运行日志',
-              trailing: TextButton.icon(
-                onPressed: () => _copyLogs(context, logs),
-                icon: const Icon(LucideIcons.copy, size: 14),
-                label: const Text('复制'),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
                   ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                Text('物语', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Semantics(
+                  button: true,
+                  label: '${state.displayVersion}，打开物语开源项目',
+                  child: Tooltip(
+                    message: '打开 GitHub 开源项目',
+                    child: InkWell(
+                      onTap: () => _openProject(context),
+                      borderRadius: BorderRadius.circular(AppCorner.full),
+                      child: AppBadge(
+                        '${state.displayVersion} · Stable',
+                        icon: LucideIcons.externalLink,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '主打极简克制美学、全景家庭物品生命周期与原生精准服药提醒的资产管理工具。',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-            ShadCard(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              color: context.isDark
-                  ? const Color(0xFF141418)
-                  : context.colors.muted,
-              child: Scrollbar(
-                controller: _logScroll,
-                scrollbarOrientation: ScrollbarOrientation.bottom,
-                child: SingleChildScrollView(
-                  controller: _logScroll,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: logs
-                        .map(
-                          (log) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  log.time,
-                                  softWrap: false,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.clip,
-                                  style: TextStyle(
-                                    color: context.colors.mutedForeground,
-                                    fontSize: 10.5,
-                                    fontFamily: 'monospace',
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                SizedBox(
-                                  width: 48,
-                                  child: Text(
-                                    '[${log.tag}]',
-                                    softWrap: false,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.clip,
-                                    style: TextStyle(
-                                      color: log.accent
-                                          ? context.colors.primary
-                                          : context.colors.mutedForeground,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                      fontFamily: 'monospace',
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  log.message,
-                                  softWrap: false,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.clip,
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                    fontSize: 10.5,
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+          ),
+          const SizedBox(height: 14),
+          ShadCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                SettingRow(
+                  icon: LucideIcons.refreshCw,
+                  title: '检查更新',
+                  subtitle: _updateSubtitle(state),
+                  onTap: state.checkingForUpdates
+                      ? null
+                      : () => _checkForUpdates(context, state),
+                  trailing: state.checkingForUpdates
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                        .toList(),
+                      : state.availableUpdate != null
+                      ? AppBadge(
+                          state.availableUpdate!.tagName,
+                          color: context.colors.primary,
+                        )
+                      : null,
+                ),
+                const Hairline(),
+                SettingRow(
+                  icon: LucideIcons.scale,
+                  title: '开源许可',
+                  subtitle: 'MIT License 及第三方开源组件声明',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          LicensesScreen(versionLabel: versionLabel),
+                    ),
                   ),
+                  chevron: true,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const SectionTitle('技术架构与数据协议'),
+          ShadCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                const _AboutRow('兼容桌面端', 'v0.3.3 SQLite / JSON'),
+                const Hairline(),
+                const _AboutRow(
+                  '本地引擎',
+                  'SQLite WAL · schema v${AppDatabase.schemaVersion}',
+                ),
+                const Hairline(),
+                const _AboutRow('准时提醒', 'Android Exact Alarm'),
+                const Hairline(),
+                const _AboutRow('云端同步', 'WebDAV 自有服务端'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionTitle(
+            '运行日志',
+            trailing: TextButton.icon(
+              onPressed: () => _copyLogs(context, logs),
+              icon: const Icon(LucideIcons.copy, size: 14),
+              label: const Text('复制'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
-              'MIT License · 数据归用户所有 · Local-First',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+          ),
+          ShadCard(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            color: context.isDark
+                ? const Color(0xFF141418)
+                : context.colors.muted,
+            child: Scrollbar(
+              controller: _logScroll,
+              scrollbarOrientation: ScrollbarOrientation.bottom,
+              child: SingleChildScrollView(
+                controller: _logScroll,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: edgeFadeExtent),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: logs
+                      .map(
+                        (log) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                log.time,
+                                softWrap: false,
+                                maxLines: 1,
+                                overflow: TextOverflow.clip,
+                                style: TextStyle(
+                                  color: context.colors.mutedForeground,
+                                  fontSize: 10.5,
+                                  fontFamily: 'monospace',
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 48,
+                                child: Text(
+                                  '[${log.tag}]',
+                                  softWrap: false,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(
+                                    color: log.accent
+                                        ? context.colors.primary
+                                        : context.colors.mutedForeground,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                log.message,
+                                softWrap: false,
+                                maxLines: 1,
+                                overflow: TextOverflow.clip,
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
+                                  fontSize: 10.5,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              '图标素材：3D Clay（自研 Three.js 渲染）· Lucide Icons（ISC）',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'MIT License · 数据归用户所有 · Local-First',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '图标素材：3D Clay（自研 Three.js 渲染）· Lucide Icons（ISC）',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
       ),
     );
   }

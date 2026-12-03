@@ -7,6 +7,7 @@ import '../../data/item_icons.dart';
 import '../../data/models.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
+import 'category_management_screen.dart';
 import 'item_detail_screen.dart';
 
 enum _ItemSort { recent, dailyCostDesc, priceDesc }
@@ -45,7 +46,8 @@ class ItemsScreen extends StatefulWidget {
 }
 
 class _ItemsScreenState extends State<ItemsScreen> {
-  String search = '', category = '全部', statusFilter = 'all';
+  String search = '', statusFilter = 'all';
+  String? category;
   _ItemSort sortBy = _ItemSort.recent;
 
   bool get _hasActiveFilter =>
@@ -70,10 +72,14 @@ class _ItemsScreenState extends State<ItemsScreen> {
     final amber = context.isDark
         ? const Color(0xFFF59E0B)
         : const Color(0xFFD97706);
+    final selectedCategory = state.categories
+        .where((c) => c.id == category)
+        .firstOrNull;
+    final activeCategory = category == '' ? '' : selectedCategory?.name;
     final visible = state.items
         .where(
           (x) =>
-              (category == '全部' || x.categoryName == category) &&
+              (activeCategory == null || x.categoryName == activeCategory) &&
               (statusFilter == 'all' || x.status == statusFilter) &&
               (search.isEmpty ||
                   '${x.name}${x.barcode}${x.locationPath}${x.description}'
@@ -101,6 +107,18 @@ class _ItemsScreenState extends State<ItemsScreen> {
                 ),
                 const SizedBox(width: 8),
                 IconAction(
+                  icon: LucideIcons.tags,
+                  tooltip: '管理资产分类',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CategoryManagementScreen(
+                        initialKind: CategoryKind.asset,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconAction(
                   icon: LucideIcons.plus,
                   onPressed: () => showItemForm(context),
                   tooltip: '添加物品',
@@ -120,17 +138,15 @@ class _ItemsScreenState extends State<ItemsScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                PillFilterBar<String>(
-                  value: category,
+                PillFilterBar<String?>(
+                  value: category == '' ? '' : selectedCategory?.id,
                   onChanged: (value) => setState(() => category = value),
-                  options: ['全部', ...state.categories.map((c) => c.name)]
-                      .map(
-                        (x) => PillFilterOption(
-                          x,
-                          '$x${x == '全部' ? ' (${state.items.length})' : ''}',
-                        ),
-                      )
-                      .toList(),
+                  options: [
+                    PillFilterOption(null, '全部 (${state.items.length})'),
+                    for (final category in state.categories)
+                      PillFilterOption(category.id, category.name),
+                    const PillFilterOption('', '未分类'),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -225,7 +241,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
               sliver: SliverList.separated(
                 itemCount: visible.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -253,47 +269,48 @@ class _ItemsScreenState extends State<ItemsScreen> {
     showAssetlySheet(
       context,
       StatefulBuilder(
-        builder: (sheetContext, setLocal) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SheetHeader(title: '筛选与排序', subtitle: '按资产状态筛选或切换排序方式'),
+        builder: (sheetContext, setLocal) => SingleChildScrollView(
+          padding: sheetPadding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHeader(title: '筛选与排序', subtitle: '按资产状态筛选或切换排序方式'),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  '资产状态',
+                  style: Theme.of(sheetContext).textTheme.labelMedium,
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in statusOptions)
+                    ChoiceChip(
+                      label: Text(option.$2),
+                      selected: statusFilter == option.$1,
+                      onSelected: (_) {
+                        setState(() => statusFilter = option.$1);
+                        setLocal(() {});
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 6),
+                child: Text(
+                  '排序方式',
+                  style: Theme.of(sheetContext).textTheme.labelMedium,
+                ),
+              ),
+              for (final option in sortOptions)
                 Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(
-                    '资产状态',
-                    style: Theme.of(sheetContext).textTheme.labelMedium,
-                  ),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final option in statusOptions)
-                      ChoiceChip(
-                        label: Text(option.$2),
-                        selected: statusFilter == option.$1,
-                        onSelected: (_) {
-                          setState(() => statusFilter = option.$1);
-                          setLocal(() {});
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 6),
-                  child: Text(
-                    '排序方式',
-                    style: Theme.of(sheetContext).textTheme.labelMedium,
-                  ),
-                ),
-                for (final option in sortOptions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Material(
+                    type: MaterialType.transparency,
                     child: ListTile(
                       shape: AppShape.all(AppCorner.md),
                       tileColor: sortBy == option.$1
@@ -320,34 +337,34 @@ class _ItemsScreenState extends State<ItemsScreen> {
                       },
                     ),
                   ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    if (_hasActiveFilter) ...[
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            setState(() {
-                              statusFilter = 'all';
-                              sortBy = _ItemSort.recent;
-                            });
-                            setLocal(() {});
-                          },
-                          child: const Text('重置'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
+                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (_hasActiveFilter) ...[
                     Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        child: const Text('完成'),
+                      child: OutlinedButton(
+                        onPressed: () {
+                          setState(() {
+                            statusFilter = 'all';
+                            sortBy = _ItemSort.recent;
+                          });
+                          setLocal(() {});
+                        },
+                        child: const Text('重置'),
                       ),
                     ),
+                    const SizedBox(width: 10),
                   ],
-                ),
-              ],
-            ),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('完成'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -467,11 +484,16 @@ Future<bool> showItemForm(
   );
   var icon = item?.icon ?? itemIconValue('package');
   final presetCategory = state.categories
-      .where((x) => x.name == preset?['category'])
+      .where((x) => x.name == preset?['category']?.toString().trim())
       .firstOrNull;
-  var categoryId = state.categories.any((x) => x.id == item?.categoryId)
-      ? item!.categoryId
-      : presetCategory?.id ?? state.categories.firstOrNull?.id ?? '';
+  final itemCategory = state.categories
+      .where((x) => x.id == item?.categoryId || x.name == item?.categoryName)
+      .firstOrNull;
+  var categoryId =
+      itemCategory?.id ??
+      presetCategory?.id ??
+      (item == null ? state.categories.firstOrNull?.id : null) ??
+      '';
   var locationId = state.locations.any((x) => x.id == item?.locationId)
       ? item!.locationId
       : '';
@@ -479,169 +501,166 @@ Future<bool> showItemForm(
   final saved = await showAssetlySheet<bool>(
     context,
     StatefulBuilder(
-      builder: (context, setLocal) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          MediaQuery.viewInsetsOf(context).bottom + 20,
-        ),
-        child: ListView(
-          shrinkWrap: true,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [
-            SheetHeader(
-              title: item == null ? '添加新物品' : '编辑资产属性',
-              subtitle: '数据将保存在本机 SQLite 数据库',
+      builder: (context, setLocal) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 20),
+        shrinkWrap: true,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [
+          SheetHeader(
+            title: item == null ? '添加新物品' : '编辑资产属性',
+            subtitle: '数据将保存在本机 SQLite 数据库',
+          ),
+          TextField(
+            controller: name,
+            decoration: const InputDecoration(labelText: '物品名称 *'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: description,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: '描述 / 规格'),
+          ),
+          const SizedBox(height: 10),
+          AssetIconPicker(
+            value: icon,
+            onChanged: (value) => setLocal(() => icon = value),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: AppSelectField<String>(
+                  label: '资产分类',
+                  value: categoryId,
+                  options: [
+                    const SelectOption('', '未分类'),
+                    for (final category in state.categories)
+                      SelectOption(category.id, category.name),
+                  ],
+                  onChanged: (v) => setLocal(() => categoryId = v),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: AppSelectField<String>(
+                  label: '存放空间',
+                  value: locationId,
+                  options: [
+                    const SelectOption('', '暂不设置'),
+                    ...state.locations.map(
+                      (x) => SelectOption(x.id, x.fullPath),
+                    ),
+                  ],
+                  onChanged: (v) => setLocal(() => locationId = v),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: price,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '购买价格',
+                    prefixText: '¥ ',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: AppDateField(label: '购买日期', controller: date),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: barcode,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: '商品条码',
+              prefixIcon: Icon(LucideIcons.scanLine, size: 18),
             ),
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: '物品名称 *'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: description,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: '描述 / 规格'),
-            ),
-            const SizedBox(height: 10),
-            AssetIconPicker(
-              value: icon,
-              onChanged: (value) => setLocal(() => icon = value),
-            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: AppDateField(label: '质保到期', controller: warranty),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: AppSelectField<String>(
+                  label: '状态',
+                  value: status,
+                  options: const [
+                    SelectOption('active', '服役中'),
+                    SelectOption('idle', '闲置待售'),
+                    SelectOption('disposed', '已处置'),
+                  ],
+                  onChanged: (v) => setLocal(() => status = v),
+                ),
+              ),
+            ],
+          ),
+          if (status == 'disposed') ...[
             const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
-                  child: AppSelectField<String>(
-                    label: '资产分类',
-                    value: categoryId,
-                    options: state.categories
-                        .map((x) => SelectOption(x.id, x.name))
-                        .toList(),
-                    onChanged: (v) => setLocal(() => categoryId = v),
-                  ),
+                  child: AppDateField(label: '退役日期', controller: retiredDate),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: AppSelectField<String>(
-                    label: '存放空间',
-                    value: locationId,
-                    options: [
-                      const SelectOption('', '暂不设置'),
-                      ...state.locations.map(
-                        (x) => SelectOption(x.id, x.fullPath),
-                      ),
-                    ],
-                    onChanged: (v) => setLocal(() => locationId = v),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
                   child: TextField(
-                    controller: price,
-                    keyboardType: TextInputType.number,
+                    controller: resaleAmount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(
-                      labelText: '购买价格',
+                      labelText: '转售金额',
                       prefixText: '¥ ',
                     ),
                   ),
                 ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: AppDateField(label: '购买日期', controller: date),
-                ),
               ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: barcode,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: '商品条码',
-                prefixIcon: Icon(LucideIcons.scanLine, size: 18),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: AppDateField(label: '质保到期', controller: warranty),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: AppSelectField<String>(
-                    label: '状态',
-                    value: status,
-                    options: const [
-                      SelectOption('active', '服役中'),
-                      SelectOption('idle', '闲置待售'),
-                      SelectOption('disposed', '已处置'),
-                    ],
-                    onChanged: (v) => setLocal(() => status = v),
-                  ),
-                ),
-              ],
-            ),
-            if (status == 'disposed') ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppDateField(label: '退役日期', controller: retiredDate),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: TextField(
-                      controller: resaleAmount,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: '转售金额',
-                        prefixText: '¥ ',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () async {
-                if (name.text.trim().isEmpty) return;
-                await state.saveItem({
-                  'name': name.text.trim(),
-                  'description': description.text.trim(),
-                  'category_id': categoryId,
-                  'location_id': locationId,
-                  'purchase_date': date.text.trim(),
-                  'purchase_price': double.tryParse(price.text) ?? 0,
-                  'quantity': 1,
-                  'image_path': '',
-                  'icon': icon,
-                  'status': status,
-                  'barcode': barcode.text.trim(),
-                  'warranty_expiry': warranty.text.trim(),
-                  'shelf_life_expiry': '',
-                  'retired_date': status == 'disposed'
-                      ? retiredDate.text.trim()
-                      : '',
-                  'resale_amount': status == 'disposed'
-                      ? double.tryParse(resaleAmount.text) ?? 0
-                      : 0,
-                }, id: item?.id);
-                if (context.mounted) Navigator.pop(context, true);
-              },
-              icon: const Icon(LucideIcons.check, size: 18),
-              label: Text(item == null ? '保存到资产库' : '保存更改'),
             ),
           ],
-        ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () async {
+              if (name.text.trim().isEmpty) return;
+              await state.saveItem({
+                'name': name.text.trim(),
+                'description': description.text.trim(),
+                'category_id': item != null && categoryId == itemCategory?.id
+                    ? item.categoryId
+                    : categoryId,
+                'location_id': locationId,
+                'purchase_date': date.text.trim(),
+                'purchase_price': double.tryParse(price.text) ?? 0,
+                'quantity': 1,
+                'image_path': '',
+                'icon': icon,
+                'status': status,
+                'barcode': barcode.text.trim(),
+                'warranty_expiry': warranty.text.trim(),
+                'shelf_life_expiry': '',
+                'retired_date': status == 'disposed'
+                    ? retiredDate.text.trim()
+                    : '',
+                'resale_amount': status == 'disposed'
+                    ? double.tryParse(resaleAmount.text) ?? 0
+                    : 0,
+              }, id: item?.id);
+              if (context.mounted) Navigator.pop(context, true);
+            },
+            icon: const Icon(LucideIcons.check, size: 18),
+            label: Text(item == null ? '保存到资产库' : '保存更改'),
+          ),
+        ],
       ),
     ),
   );

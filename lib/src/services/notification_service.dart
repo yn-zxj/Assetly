@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -51,8 +52,41 @@ void handleMedicationNotification(NotificationResponse response) async {
   }
 }
 
+enum BackgroundBatteryStatus { restricted, exempt, optimized, unknown }
+
 class NotificationService {
+  static const _reminders = MethodChannel('com.assetly.home/reminders');
   final plugin = FlutterLocalNotificationsPlugin();
+
+  Future<BackgroundBatteryStatus> getBackgroundBatteryStatus() async {
+    try {
+      return switch (await _reminders.invokeMethod<String>(
+        'getBackgroundBatteryStatus',
+      )) {
+        'restricted' => BackgroundBatteryStatus.restricted,
+        'exempt' => BackgroundBatteryStatus.exempt,
+        'optimized' => BackgroundBatteryStatus.optimized,
+        _ => BackgroundBatteryStatus.unknown,
+      };
+    } on PlatformException {
+      return BackgroundBatteryStatus.unknown;
+    } on MissingPluginException {
+      return BackgroundBatteryStatus.unknown;
+    }
+  }
+
+  Future<bool> openBackgroundBatterySettings() async {
+    try {
+      return await _reminders.invokeMethod<bool>(
+            'openBackgroundBatterySettings',
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 
   Future<void> initialize() async {
     tz.initializeTimeZones();

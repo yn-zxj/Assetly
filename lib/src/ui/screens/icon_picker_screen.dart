@@ -95,129 +95,130 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
 
     return Scaffold(
       appBar: subPageAppBar(context, title: widget.title),
-      body: VerticalEdgeFade(
-        child: CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-              sliver: SliverToBoxAdapter(
-                child: TextField(
-                  controller: _search,
-                  onChanged: (value) => setState(() => _query = value),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(LucideIcons.search, size: 19),
-                    hintText: '搜索名称，如 平板、冰箱、眼药水、沙发',
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: '清空搜索',
-                            onPressed: () {
-                              _search.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(LucideIcons.x, size: 16),
-                          ),
-                  ),
+      body: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 10),
+            sliver: SliverToBoxAdapter(
+              child: TextField(
+                controller: _search,
+                onChanged: (value) => setState(() => _query = value),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(LucideIcons.search, size: 19),
+                  hintText: '搜索名称，如 平板、冰箱、眼药水、沙发',
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清空搜索',
+                          onPressed: () {
+                            _search.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(LucideIcons.x, size: 16),
+                        ),
                 ),
               ),
             ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverToBoxAdapter(
+              child: PillFilterBar<String>(
+                value: _category,
+                onChanged: (value) => setState(() => _category = value),
+                options: [
+                  const PillFilterOption('all', '全部'),
+                  ...iconCategoryLabels.entries.map(
+                    (e) => PillFilterOption(e.key, e.value),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (showRecent && recentSpecs.isNotEmpty)
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
               sliver: SliverToBoxAdapter(
-                child: PillFilterBar<String>(
-                  value: _category,
-                  onChanged: (value) => setState(() => _category = value),
-                  options: [
-                    const PillFilterOption('all', '全部'),
-                    ...iconCategoryLabels.entries.map(
-                      (e) => PillFilterOption(e.key, e.value),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          LucideIcons.clock3,
+                          size: 13.5,
+                          color: context.colors.mutedForeground,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '最近使用',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 82,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: edgeFadeExtent,
+                        ),
+                        itemCount: recentSpecs.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final spec = recentSpecs[index];
+                          return SizedBox(
+                            width: 66,
+                            child: _IconCell(
+                              spec: spec,
+                              selected: spec.slug == selectedSlug,
+                              onTap: () => _select(spec),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (showRecent && recentSpecs.isNotEmpty)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            LucideIcons.clock3,
-                            size: 13.5,
-                            color: context.colors.mutedForeground,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            '最近使用',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 82,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: recentSpecs.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (context, index) {
-                            final spec = recentSpecs[index];
-                            return SizedBox(
-                              width: 66,
-                              child: _IconCell(
-                                spec: spec,
-                                selected: spec.slug == selectedSlug,
-                                onTap: () => _select(spec),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+          if (icons.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 80),
+                child: EmptyState(
+                  icon: LucideIcons.search,
+                  title: '没有匹配的图标',
+                  description: '换个关键词，或选择其他分类',
                 ),
               ),
-            if (icons.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: 80),
-                  child: EmptyState(
-                    icon: LucideIcons.search,
-                    title: '没有匹配的图标',
-                    description: '换个关键词，或选择其他分类',
-                  ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 5,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: .78,
                 ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 5,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: .78,
-                  ),
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final spec = icons[index];
-                    return _IconCell(
-                      spec: spec,
-                      selected: spec.slug == selectedSlug,
-                      onTap: () => _select(spec),
-                    );
-                  }, childCount: icons.length),
-                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final spec = icons[index];
+                  return _IconCell(
+                    spec: spec,
+                    selected: spec.slug == selectedSlug,
+                    onTap: () => _select(spec),
+                  );
+                }, childCount: icons.length),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

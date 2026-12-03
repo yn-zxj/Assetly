@@ -84,6 +84,7 @@ class Medicine {
     required this.name,
     this.icon = '💊',
     this.medicineType = 'internal',
+    this.categoryName = '',
     this.expiryDate = '',
     this.dosageInstructions = '',
     this.remainingQuantity = 0,
@@ -107,6 +108,7 @@ class Medicine {
       name,
       icon,
       medicineType,
+      categoryName,
       expiryDate,
       dosageInstructions,
       unit,
@@ -147,6 +149,7 @@ class Medicine {
     name: '${m['name'] ?? ''}',
     icon: '${m['icon'] ?? '💊'}',
     medicineType: '${m['medicine_type'] ?? 'internal'}',
+    categoryName: '${m['category_name'] ?? ''}',
     expiryDate: '${m['expiry_date'] ?? ''}',
     dosageInstructions: '${m['dosage_instructions'] ?? ''}',
     remainingQuantity: (m['remaining_quantity'] as num?)?.toDouble() ?? 0,
@@ -193,6 +196,8 @@ class StorageLocation {
     totalValue: (m['total_value'] as num?)?.toDouble() ?? 0,
   );
 }
+
+enum CategoryKind { asset, medicine }
 
 class Category {
   const Category({

@@ -4,9 +4,12 @@ import 'package:assetly/src/data/app_database.dart';
 import 'package:assetly/src/services/notification_service.dart';
 import 'package:assetly/src/services/update_service.dart';
 import 'package:assetly/src/state/app_controller.dart';
-import 'package:assetly/src/theme/assetly_theme.dart';
-import 'package:assetly/src/ui/app_shell.dart';
+import 'package:assetly/src/ui/screens/settings_screen.dart';
+import 'package:assetly/src/ui/widgets/common.dart';
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -102,20 +105,16 @@ void main() {
     controller.categories = const [
       Category(id: 'c1', name: '数码家电', icon: '💻', color: '#18181B'),
     ];
+    controller.medicineCategories = const [
+      Category(id: 'internal', name: '内服', icon: '', color: '#71717A'),
+      Category(id: 'travel', name: '旅行常备', icon: '', color: '#71717A'),
+    ];
     controller.locations = const [
       StorageLocation(id: 'l1', name: '主卧', fullPath: '主卧'),
     ];
     controller.loading = false;
 
-    await tester.pumpWidget(
-      AppScope(
-        controller: controller,
-        child: MaterialApp(
-          theme: AssetlyTheme.light(const Color(0xFF10B981)),
-          home: AppShell(controller: controller),
-        ),
-      ),
-    );
+    await tester.pumpWidget(AssetlyApp(controller: controller));
     expect(find.text('物语'), findsOneWidget);
     expect(find.textContaining('星期'), findsOneWidget);
     expect(find.text('本月新增资产金额'), findsOneWidget);
@@ -151,6 +150,12 @@ void main() {
         reason: '$label screen overflowed',
       );
       if (label == '物品') {
+        await tester.tap(find.byTooltip('管理资产分类'));
+        await tester.pumpAndSettle();
+        expect(find.text('分类管理'), findsOneWidget);
+        expect(find.text('数码家电'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('添加物品'));
         await tester.pumpAndSettle();
         expect(find.text('添加新物品'), findsOneWidget);
@@ -164,6 +169,13 @@ void main() {
         await tester.tap(find.text('编辑资产'));
         await tester.pumpAndSettle();
         expect(find.text('编辑资产属性'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(ScrollEdgeFade),
+          ),
+          findsWidgets,
+        );
         expect(tester.takeException(), isNull);
         await tester.tapAt(const Offset(8, 8));
         await tester.pumpAndSettle();
@@ -171,6 +183,12 @@ void main() {
         await tester.pumpAndSettle();
       }
       if (label == '药箱') {
+        await tester.tap(find.byTooltip('管理药品分类'));
+        await tester.pumpAndSettle();
+        expect(find.text('分类管理'), findsOneWidget);
+        expect(find.text('旅行常备'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         expect(find.byIcon(LucideIcons.moreVertical), findsNothing);
         await tester.tap(find.text('布洛芬缓释胶囊').first);
         await tester.pumpAndSettle();
@@ -183,6 +201,21 @@ void main() {
         await tester.tap(find.byTooltip('添加药品'));
         await tester.pumpAndSettle();
         expect(find.text('添加药品'), findsWidgets);
+        final categoryField = find.ancestor(
+          of: find.text('药品分类'),
+          matching: find.byType(AppSelectField<String>),
+        );
+        await tester.tap(categoryField);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet).last,
+            matching: find.text('旅行常备'),
+          ),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
         expect(tester.takeException(), isNull);
         await tester.tapAt(const Offset(8, 8));
@@ -207,16 +240,92 @@ void main() {
       }
       if (label == '设置') {
         expect(find.textContaining('v1.3.3'), findsWidgets);
+        await tester.tap(find.text('备份与恢复'));
+        await tester.pumpAndSettle();
+        expect(find.text('导入 JSON 备份'), findsOneWidget);
+        final backupSheet = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        );
+        expect(
+          tester.state<ScrollableState>(backupSheet).position.maxScrollExtent,
+          0,
+        );
+        expect(
+          find.descendant(
+            of: backupSheet,
+            matching: find.byType(ScrollEdgeFade),
+          ),
+          findsOneWidget,
+        );
+        await tester.tapAt(const Offset(8, 8));
+        await tester.pumpAndSettle();
         expect(find.text('关于物语'), findsOneWidget);
 
+        await tester.ensureVisible(find.text('关于物语'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('关于物语'));
         await tester.pumpAndSettle();
         expect(find.text('检查更新'), findsOneWidget);
         expect(find.text('当前已是最新版本'), findsOneWidget);
         expect(find.text('运行日志'), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text('运行日志'),
+            matching: find.byType(ScrollEdgeFade),
+          ),
+          findsOneWidget,
+        );
+        LicenseRegistry.reset();
+        addTearDown(LicenseRegistry.reset);
+        LicenseRegistry.addLicense(() async* {
+          yield const LicenseEntryWithLineBreaks([
+            'sample-package',
+          ], 'First license text.');
+          yield const LicenseEntryWithLineBreaks([
+            'sample-package',
+            'shared-package',
+          ], 'Shared license text.');
+        });
+        await tester.tap(find.text('开源许可'));
+        await tester.pumpAndSettle();
+        final package = find.text('sample-package');
+        final count = find.text('2 份许可');
+        expect(package, findsOneWidget);
+        expect(count, findsOneWidget);
+        expect(
+          tester.getCenter(count).dy,
+          closeTo(tester.getCenter(package).dy, 1),
+        );
+        expect(
+          tester.getTopLeft(count).dx,
+          greaterThan(tester.getTopRight(package).dx),
+        );
+        expect(
+          find.ancestor(of: package, matching: find.byType(ScrollEdgeFade)),
+          findsOneWidget,
+        );
+        await tester.tap(package);
+        await tester.pumpAndSettle();
+        expect(find.text('First license text.'), findsOneWidget);
+        final sharedLicense = find.text('Shared license text.');
+        expect(sharedLicense, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: sharedLicense,
+            matching: find.byType(ScrollEdgeFade),
+          ),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         await tester.tapAt(const Offset(8, 8));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('配置大模型'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('配置大模型'));
         await tester.pumpAndSettle();
         final apiKeyField = find.byWidgetPredicate(
@@ -230,6 +339,8 @@ void main() {
         await tester.tapAt(const Offset(8, 8));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('WebDAV 云同步'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('WebDAV 云同步'));
         await tester.pumpAndSettle();
         expect(find.text('下载恢复'), findsOneWidget);
@@ -239,4 +350,83 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+    'opens Android battery settings and refreshes status on return',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('com.assetly.home/reminders');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var status = 'restricted';
+      var settingsAvailable = true;
+      var settingsOpens = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'getBackgroundBatteryStatus':
+            return status;
+          case 'openBackgroundBatterySettings':
+            settingsOpens++;
+            return settingsAvailable;
+          default:
+            throw MissingPluginException();
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final controller = AppController(
+        TestAppDatabase(),
+        NotificationService(),
+        updateService: TestUpdateService(),
+      )..appVersion = '1.3.3';
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(AssetlyApp(controller: controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('设置').last);
+      await tester.pumpAndSettle();
+
+      final settingsRow = find.text('后台运行与电池优化');
+      final settingsList = find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        settingsRow,
+        220,
+        scrollable: settingsList,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('系统已限制后台运行，点击调整'), findsOneWidget);
+      await tester.tap(settingsRow);
+      await tester.pumpAndSettle();
+      expect(settingsOpens, 1);
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      status = 'exempt';
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('已排除系统电池优化'), findsOneWidget);
+
+      settingsAvailable = false;
+      await tester.tap(settingsRow);
+      await tester.pumpAndSettle();
+      expect(settingsOpens, 2);
+      expect(find.textContaining('请手动打开系统设置'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('请手动打开系统设置'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 }

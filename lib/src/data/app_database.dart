@@ -7,8 +7,32 @@ import 'package:uuid/uuid.dart';
 import 'item_icons.dart';
 import 'models.dart';
 
+extension on CategoryKind {
+  String get table =>
+      this == CategoryKind.asset ? 'categories' : 'medicine_categories';
+  String get recordsTable => this == CategoryKind.asset ? 'items' : 'medicines';
+  String get reference =>
+      this == CategoryKind.asset ? 'category_id' : 'medicine_type';
+}
+
 class AppDatabase {
-  static const schemaVersion = 9;
+  static const schemaVersion = 10;
+  static const _defaultMedicineCategories = {
+    'internal': '内服',
+    'external': '外用',
+    'emergency': '急救',
+    'injection': '注射',
+    'inhaled': '吸入',
+    'ophthalmic': '眼用',
+  };
+  static const _backupTables = [
+    'categories',
+    'medicine_categories',
+    'locations',
+    'items',
+    'medicines',
+    'medication_logs',
+  ];
 
   Database? _database;
   final _uuid = const Uuid();
@@ -23,8 +47,12 @@ class AppDatabase {
       onCreate: (db, _) async {
         await _createSchema(db);
         await _seed(db);
+        await _seedMedicineCategories(db);
       },
-      onUpgrade: (db, oldVersion, newVersion) => _upgrade(db),
+      onUpgrade: (db, oldVersion, _) async {
+        await _upgrade(db);
+        if (oldVersion < 10) await _seedMedicineCategories(db);
+      },
       onOpen: (db) => _backfillSeededCategoryIcons(db),
     );
   }
@@ -49,6 +77,9 @@ class AppDatabase {
   Future<void> _createSchema(Database db) async {
     await db.execute(
       'CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT DEFAULT \'\', color TEXT DEFAULT \'#71717A\', sort_order INTEGER DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS medicine_categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT DEFAULT \'\', color TEXT DEFAULT \'#71717A\', sort_order INTEGER DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)',
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS locations (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT DEFAULT \'📍\', parent_id TEXT, full_path TEXT NOT NULL DEFAULT \'\', level INTEGER NOT NULL DEFAULT 0, sort_order INTEGER DEFAULT 0, image_path TEXT DEFAULT \'\', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(parent_id) REFERENCES locations(id) ON DELETE SET NULL)',
@@ -112,6 +143,20 @@ class AppDatabase {
     }
   }
 
+  Future<void> _seedMedicineCategories(DatabaseExecutor db) async {
+    var sortOrder = 0;
+    final now = DateTime.now().toIso8601String();
+    for (final entry in _defaultMedicineCategories.entries) {
+      await db.insert('medicine_categories', {
+        'id': entry.key,
+        'name': entry.value,
+        'sort_order': sortOrder++,
+        'created_at': now,
+        'updated_at': now,
+      });
+    }
+  }
+
   Future<void> _seed(Database db) async {
     final now = DateTime.now().toIso8601String();
     // Categories are part of the product vocabulary rather than example data.
@@ -153,23 +198,26 @@ class AppDatabase {
     }
   }
 
+  static const _categoryName = "TRIM(name, '　 ' || CHAR(9, 10, 13))";
+  static const _categoryLabel = "TRIM(c.name, '　 ' || CHAR(9, 10, 13))";
+
   Future<List<AssetItem>> getItems() async {
     final rows = await db.rawQuery(
-      'SELECT i.*, c.name category_name, l.full_path location_full_path FROM items i LEFT JOIN categories c ON i.category_id=c.id LEFT JOIN locations l ON i.location_id=l.id WHERE i.is_medicine=0 ORDER BY i.updated_at DESC',
+      'SELECT i.*, $_categoryLabel category_name, l.full_path location_full_path FROM items i LEFT JOIN categories c ON i.category_id=c.id LEFT JOIN locations l ON i.location_id=l.id WHERE i.is_medicine=0 ORDER BY i.updated_at DESC',
     );
     return rows.map(AssetItem.fromMap).toList();
   }
 
   Future<List<Medicine>> getMedicines() async {
     final rows = await db.rawQuery(
-      'SELECT m.*, i.name, i.icon, i.barcode, i.location_id, i.purchase_date, i.purchase_price, l.full_path location_full_path FROM medicines m JOIN items i ON i.id=m.item_id LEFT JOIN locations l ON i.location_id=l.id ORDER BY m.is_taking DESC, m.expiry_date',
+      'SELECT m.*, i.name, i.icon, i.barcode, i.location_id, i.purchase_date, i.purchase_price, $_categoryLabel category_name, l.full_path location_full_path FROM medicines m JOIN items i ON i.id=m.item_id LEFT JOIN medicine_categories c ON c.id=m.medicine_type LEFT JOIN locations l ON i.location_id=l.id ORDER BY m.is_taking DESC, m.expiry_date',
     );
     return rows.map(Medicine.fromMap).toList();
   }
 
   Future<Medicine?> getMedicine(String id) async {
     final rows = await db.rawQuery(
-      'SELECT m.*, i.name, i.icon, i.barcode, i.location_id, i.purchase_date, i.purchase_price, l.full_path location_full_path FROM medicines m JOIN items i ON i.id=m.item_id LEFT JOIN locations l ON i.location_id=l.id WHERE m.id=? LIMIT 1',
+      'SELECT m.*, i.name, i.icon, i.barcode, i.location_id, i.purchase_date, i.purchase_price, $_categoryLabel category_name, l.full_path location_full_path FROM medicines m JOIN items i ON i.id=m.item_id LEFT JOIN medicine_categories c ON c.id=m.medicine_type LEFT JOIN locations l ON i.location_id=l.id WHERE m.id=? LIMIT 1',
       [id],
     );
     return rows.isEmpty ? null : Medicine.fromMap(rows.first);
@@ -182,22 +230,148 @@ class AppDatabase {
     return rows.map(StorageLocation.fromMap).toList();
   }
 
-  Future<List<Category>> getCategories() async {
-    final rows = await db.rawQuery(
-      'SELECT c.*, COUNT(i.id) item_count FROM categories c LEFT JOIN items i ON i.category_id=c.id AND i.is_medicine=0 GROUP BY c.id ORDER BY c.sort_order',
-    );
+  Future<List<Category>> getCategories({
+    CategoryKind kind = CategoryKind.asset,
+  }) async {
+    final table = kind.table;
+    final records = kind.recordsTable;
+    final reference = kind.reference;
+    final assetOnly = kind == CategoryKind.asset ? 'AND i.is_medicine = 0' : '';
+    final seededIds = kind == CategoryKind.asset
+        ? const ['cat-medicine']
+        : _defaultMedicineCategories.keys.toList();
+    final seededPlaceholders = List.filled(seededIds.length, '?').join(', ');
+    // Older backups may use different IDs for the same visible category.
+    // Group the display and counts while preserving those IDs in storage.
+    final rows = await db.rawQuery('''
+      WITH category_totals AS (
+        SELECT $_categoryLabel AS name,
+               COALESCE(MIN(CASE WHEN c.id IN ($seededPlaceholders) THEN c.id END),
+                        MIN(c.id)) AS id,
+               COUNT(i.id) AS item_count
+        FROM $table c
+        LEFT JOIN $records i ON i.$reference = c.id $assetOnly
+        GROUP BY $_categoryLabel
+      )
+      SELECT totals.id, totals.name, c.icon, c.color, c.sort_order,
+             totals.item_count
+      FROM category_totals totals JOIN $table c ON c.id = totals.id
+      ORDER BY c.sort_order, totals.id
+    ''', seededIds);
     return rows.map(Category.fromMap).toList();
+  }
+
+  Future<String> _getCategoryName(
+    DatabaseExecutor db,
+    String table,
+    String id,
+  ) async {
+    final rows = await db.rawQuery(
+      'SELECT $_categoryName FROM $table WHERE id = ?',
+      [id],
+    );
+    if (rows.isEmpty) throw StateError('该分类已不存在');
+    return rows.single.values.single as String;
+  }
+
+  Future<void> saveCategory(
+    CategoryKind kind,
+    String name, {
+    String? id,
+  }) async {
+    final label = name.trim();
+    if (label.isEmpty || label == '全部' || label == '未分类') {
+      throw ArgumentError('请输入有效的分类名称');
+    }
+    final table = kind.table;
+    await db.transaction((txn) async {
+      final oldName = id == null
+          ? null
+          : await _getCategoryName(txn, table, id);
+      final duplicates = await txn.rawQuery(
+        'SELECT 1 FROM $table WHERE $_categoryName = ? COLLATE NOCASE '
+        '${oldName == null ? '' : 'AND $_categoryName <> ?'} LIMIT 1',
+        [label, ?oldName],
+      );
+      if (duplicates.isNotEmpty) throw ArgumentError('该名称已存在');
+      final now = DateTime.now().toIso8601String();
+      if (oldName != null) {
+        await txn.update(
+          table,
+          {'name': label, 'updated_at': now},
+          where: '$_categoryName = ?',
+          whereArgs: [oldName],
+        );
+        return;
+      }
+      final sortOrder = Sqflite.firstIntValue(
+        await txn.rawQuery(
+          'SELECT COALESCE(MAX(sort_order), -1) + 1 FROM $table',
+        ),
+      )!;
+      await txn.insert(table, {
+        'id': _uuid.v4(),
+        'name': label,
+        'sort_order': sortOrder,
+        'created_at': now,
+        'updated_at': now,
+      });
+    });
+  }
+
+  Future<void> deleteCategory(CategoryKind kind, String id) async {
+    final table = kind.table;
+    await db.transaction((txn) async {
+      final name = await _getCategoryName(txn, table, id);
+      await txn.update(
+        kind.recordsTable,
+        {kind.reference: ''},
+        where:
+            '${kind.reference} IN (SELECT id FROM $table WHERE $_categoryName = ?)',
+        whereArgs: [name],
+      );
+      await txn.delete(table, where: '$_categoryName = ?', whereArgs: [name]);
+    });
+  }
+
+  Future<String> _existingCategoryId(
+    DatabaseExecutor db,
+    CategoryKind kind,
+    Object? id,
+  ) async {
+    if (id is! String || id.isEmpty) return '';
+    final matches = await db.query(
+      kind.table,
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return matches.isEmpty ? '' : id;
   }
 
   Future<void> saveItem(Map<String, Object?> data, {String? id}) async {
     final now = DateTime.now().toIso8601String();
-    final values = {...data, 'updated_at': now};
-    if (id == null) {
-      values.addAll({'id': _uuid.v4(), 'created_at': now, 'is_medicine': 0});
-      await db.insert('items', values);
-    } else {
-      await db.update('items', values, where: 'id=?', whereArgs: [id]);
-    }
+    await db.transaction((txn) async {
+      final values = {...data, 'updated_at': now};
+      if (data.containsKey('category_id')) {
+        values['category_id'] = await _existingCategoryId(
+          txn,
+          CategoryKind.asset,
+          data['category_id'],
+        );
+      }
+      if (id == null) {
+        await txn.insert('items', {
+          ...values,
+          'id': _uuid.v4(),
+          'created_at': now,
+          'is_medicine': 0,
+        });
+      } else {
+        await txn.update('items', values, where: 'id=?', whereArgs: [id]);
+      }
+    });
   }
 
   Future<void> deleteItem(String id) =>
@@ -246,7 +420,11 @@ class AppDatabase {
         await txn.insert('items', {
           ...itemData,
           'id': resolvedItemId,
-          'category_id': 'cat-medicine',
+          'category_id': await _existingCategoryId(
+            txn,
+            CategoryKind.asset,
+            'cat-medicine',
+          ),
           'is_medicine': 1,
           'status': 'active',
           'created_at': now,
@@ -260,18 +438,25 @@ class AppDatabase {
           whereArgs: [resolvedItemId],
         );
       }
+      final values = {...medicineData, 'updated_at': now};
+      if (medicineData.containsKey('medicine_type') || medicineId == null) {
+        values['medicine_type'] = await _existingCategoryId(
+          txn,
+          CategoryKind.medicine,
+          medicineData['medicine_type'] ?? 'internal',
+        );
+      }
       if (medicineId == null) {
         await txn.insert('medicines', {
-          ...medicineData,
+          ...values,
           'id': resolvedMedicineId,
           'item_id': resolvedItemId,
           'created_at': now,
-          'updated_at': now,
         });
       } else {
         await txn.update(
           'medicines',
-          {...medicineData, 'updated_at': now},
+          values,
           where: 'id=?',
           whereArgs: [resolvedMedicineId],
         );
@@ -432,13 +617,7 @@ class AppDatabase {
         'schema_version': schemaVersion,
       },
     };
-    for (final table in [
-      'categories',
-      'locations',
-      'items',
-      'medicines',
-      'medication_logs',
-    ]) {
+    for (final table in _backupTables) {
       result[table] = await db.query(table);
     }
     return const JsonEncoder.withIndent('  ').convert(result);
@@ -448,13 +627,32 @@ class AppDatabase {
     final decoded = jsonDecode(source) as Map<String, dynamic>;
     var success = 0, failed = 0;
     await db.transaction((txn) async {
-      for (final table in [
-        'categories',
-        'locations',
-        'items',
-        'medicines',
-        'medication_logs',
-      ]) {
+      final legacyMedicines = decoded['medicines'];
+      if (!decoded.containsKey('medicine_categories') &&
+          legacyMedicines is List) {
+        final referencedTypes = {
+          for (final row in legacyMedicines)
+            if (row is Map) row['medicine_type'] ?? 'internal',
+        };
+        final now = DateTime.now().toIso8601String();
+        for (final (index, entry)
+            in _defaultMedicineCategories.entries.indexed) {
+          if (!referencedTypes.contains(entry.key)) continue;
+          final existing = await txn.rawQuery(
+            'SELECT 1 FROM medicine_categories WHERE id = ? LIMIT 1',
+            [entry.key],
+          );
+          if (existing.isNotEmpty) continue;
+          await txn.insert('medicine_categories', {
+            'id': entry.key,
+            'name': entry.value,
+            'sort_order': index,
+            'created_at': now,
+            'updated_at': now,
+          });
+        }
+      }
+      for (final table in _backupTables) {
         final rows = decoded[table];
         if (rows is! List) continue;
         for (final row in rows) {

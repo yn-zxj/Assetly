@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
@@ -9,10 +10,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
 import '../../data/app_database.dart';
+import '../../services/notification_service.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import 'about_screen.dart';
 import 'ai_settings_screen.dart';
+import 'category_management_screen.dart';
 import 'theme_screen.dart';
 import 'webdav_screen.dart';
 
@@ -26,7 +29,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+      padding: pagePadding,
       children: [
         BigPageHeader(
           title: '设置',
@@ -53,6 +56,17 @@ class SettingsScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: state.accent,
                     shape: BoxShape.circle,
+                  ),
+                ),
+                chevron: true,
+              ),
+              SettingRow(
+                icon: LucideIcons.tags,
+                title: '分类管理',
+                subtitle: '管理资产分类和药品分类',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CategoryManagementScreen(),
                   ),
                 ),
                 chevron: true,
@@ -137,6 +151,8 @@ class SettingsScreen extends StatelessWidget {
                   child: const Text('授权', style: TextStyle(fontSize: 11)),
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                _BackgroundBatteryRow(notifications: state.notifications),
               SettingRow(
                 icon: LucideIcons.lock,
                 title: '锁屏快捷打卡',
@@ -180,42 +196,39 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _backupSheet(BuildContext context) async {
     await showAssetlySheet(
       context,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader(
-              title: '备份与恢复',
-              subtitle: 'JSON 备份兼容旧版 /assetly-backup.json',
-            ),
-            SettingSection(
-              icon: LucideIcons.hardDrive,
-              label: '本地文件',
-              children: [
-                SettingRow(
-                  icon: LucideIcons.fileDown,
-                  title: '导入 JSON 备份',
-                  subtitle: '按 ID 合并，相同记录以文件为准',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _import(context);
-                  },
-                ),
-                SettingRow(
-                  icon: LucideIcons.share2,
-                  title: '导出备份文件',
-                  subtitle: '生成并分享 assetly-backup.json',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _export(context);
-                  },
-                ),
-              ],
-            ),
-          ],
-        ),
+      ListView(
+        padding: sheetPadding,
+        shrinkWrap: true,
+        children: [
+          const SheetHeader(
+            title: '备份与恢复',
+            subtitle: 'JSON 备份兼容旧版 /assetly-backup.json',
+          ),
+          SettingSection(
+            icon: LucideIcons.hardDrive,
+            label: '本地文件',
+            children: [
+              SettingRow(
+                icon: LucideIcons.fileDown,
+                title: '导入 JSON 备份',
+                subtitle: '按 ID 合并，相同记录以文件为准',
+                onTap: () {
+                  Navigator.pop(context);
+                  _import(context);
+                },
+              ),
+              SettingRow(
+                icon: LucideIcons.share2,
+                title: '导出备份文件',
+                subtitle: '生成并分享 assetly-backup.json',
+                onTap: () {
+                  Navigator.pop(context);
+                  _export(context);
+                },
+              ),
+            ],
+          ),
+        ],
       ),
       maxHeight: .62,
     );
@@ -260,4 +273,61 @@ class SettingsScreen extends StatelessWidget {
       }
     }
   }
+}
+
+class _BackgroundBatteryRow extends StatefulWidget {
+  const _BackgroundBatteryRow({required this.notifications});
+
+  final NotificationService notifications;
+
+  @override
+  State<_BackgroundBatteryRow> createState() => _BackgroundBatteryRowState();
+}
+
+class _BackgroundBatteryRowState extends State<_BackgroundBatteryRow> {
+  late final AppLifecycleListener _lifecycle;
+  BackgroundBatteryStatus _status = BackgroundBatteryStatus.unknown;
+  bool _openingSettings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshStatus);
+    _refreshStatus();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshStatus() async {
+    final status = await widget.notifications.getBackgroundBatteryStatus();
+    if (mounted && status != _status) setState(() => _status = status);
+  }
+
+  Future<void> _openSettings() async {
+    if (_openingSettings) return;
+    _openingSettings = true;
+    final opened = await widget.notifications.openBackgroundBatterySettings();
+    _openingSettings = false;
+    if (mounted && !opened) {
+      showTopNotice(context, '请手动打开系统设置，在物语的应用信息中查找耗电行为控制');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingRow(
+    icon: LucideIcons.batteryCharging,
+    title: '后台运行与电池优化',
+    subtitle: switch (_status) {
+      BackgroundBatteryStatus.restricted => '系统已限制后台运行，点击调整',
+      BackgroundBatteryStatus.exempt => '已排除系统电池优化',
+      BackgroundBatteryStatus.optimized ||
+      BackgroundBatteryStatus.unknown => '在耗电行为控制里选择不受限制',
+    },
+    onTap: _openSettings,
+    chevron: true,
+  );
 }

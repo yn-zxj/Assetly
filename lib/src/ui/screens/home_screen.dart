@@ -298,47 +298,44 @@ class _HomeScreenState extends State<HomeScreen> {
     final state = AppScope.of(context);
     showAssetlySheet(
       context,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader(title: '提醒与预警', subtitle: '临期、库存与质保提醒集中在这里'),
-            if (state.expiringMedicines.isEmpty)
-              const EmptyState(
-                icon: LucideIcons.bellOff,
-                title: '目前没有提醒',
-                description: '临期药品、低库存和质保提醒会显示在这里',
+      ListView(
+        padding: sheetPadding,
+        shrinkWrap: true,
+        children: [
+          const SheetHeader(title: '提醒与预警', subtitle: '临期、库存与质保提醒集中在这里'),
+          if (state.expiringMedicines.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.bellOff,
+              title: '目前没有提醒',
+              description: '临期药品、低库存和质保提醒会显示在这里',
+            ),
+          ...state.expiringMedicines.map((m) {
+            final expired = m.daysUntilExpiry < 0;
+            final statusColor = expired
+                ? Theme.of(context).colorScheme.error
+                : const Color(0xFFD97706);
+            final expiryText = expired
+                ? '已过期 ${m.daysUntilExpiry.abs()} 天'
+                : (m.daysUntilExpiry == 0
+                      ? '今日到期'
+                      : '${m.daysUntilExpiry} 天后到期');
+            return ListTile(
+              leading: TintedIcon(
+                icon: expired
+                    ? LucideIcons.alertOctagon
+                    : LucideIcons.alertTriangle,
+                color: statusColor,
+                size: 38,
+                iconSize: 18,
+                radius: AppCorner.sm,
               ),
-            ...state.expiringMedicines.map((m) {
-              final expired = m.daysUntilExpiry < 0;
-              final statusColor = expired
-                  ? Theme.of(context).colorScheme.error
-                  : const Color(0xFFD97706);
-              final expiryText = expired
-                  ? '已过期 ${m.daysUntilExpiry.abs()} 天'
-                  : (m.daysUntilExpiry == 0
-                        ? '今日到期'
-                        : '${m.daysUntilExpiry} 天后到期');
-              return ListTile(
-                leading: TintedIcon(
-                  icon: expired
-                      ? LucideIcons.alertOctagon
-                      : LucideIcons.alertTriangle,
-                  color: statusColor,
-                  size: 38,
-                  iconSize: 18,
-                  radius: AppCorner.sm,
-                ),
-                title: Text(m.name),
-                subtitle: Text(
-                  '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
-                ),
-              );
-            }),
-          ],
-        ),
+              title: Text(m.name),
+              subtitle: Text(
+                '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -1493,7 +1490,7 @@ Future<void> _showFullAnalytics(
     ListView(
       key: UniqueKey(),
       primary: false,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 28),
       children: [
         SheetHeader(title: '完整数据统计', subtitle: '$range · 数据来自本机物品记录'),
         Row(

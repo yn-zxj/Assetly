@@ -153,104 +153,97 @@ class SpacesScreen extends StatelessWidget {
     await showAssetlySheet(
       context,
       StatefulBuilder(
-        builder: (context, setLocal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            MediaQuery.viewInsetsOf(context).bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SheetHeader(
-                  title: editing != null
-                      ? '修改收纳空间'
-                      : parentId == null
-                      ? '添加收纳空间'
-                      : '添加子空间',
-                  subtitle: editing != null
-                      ? '可修改空间名称、图标与所在层级'
-                      : parentId == null
-                      ? '可创建主区域，或选择一个上级空间'
-                      : '将在所选空间下创建新的收纳层级',
+        builder: (context, setLocal) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, edgeFadeExtent, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SheetHeader(
+                title: editing != null
+                    ? '修改收纳空间'
+                    : parentId == null
+                    ? '添加收纳空间'
+                    : '添加子空间',
+                subtitle: editing != null
+                    ? '可修改空间名称、图标与所在层级'
+                    : parentId == null
+                    ? '可创建主区域，或选择一个上级空间'
+                    : '将在所选空间下创建新的收纳层级',
+              ),
+              TextField(
+                controller: name,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: '空间名称',
+                  errorText: error,
                 ),
-                TextField(
-                  controller: name,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: '空间名称',
-                    errorText: error,
-                  ),
-                  onChanged: (_) {
-                    if (error != null) setLocal(() => error = null);
-                  },
-                ),
-                const SizedBox(height: 9),
-                AssetIconPicker(
-                  value: icon,
-                  title: '空间图标',
-                  subtitle: '选择便于识别房间、柜子或收纳盒的图标',
-                  sheetTitle: '选择空间图标',
-                  onChanged: (value) => setLocal(() => icon = value),
-                ),
-                const SizedBox(height: 9),
-                AppSelectField<String>(
-                  label: '上级空间',
-                  value: parent,
-                  options: [
-                    const SelectOption('', '家庭全景（根空间）'),
-                    ...state.locations
-                        .where(
-                          (location) => !blockedParents.contains(location.id),
-                        )
-                        .map((x) => SelectOption(x.id, x.fullPath)),
-                  ],
-                  onChanged: (value) => setLocal(() => parent = value),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () async {
-                      final value = name.text.trim();
-                      if (value.isEmpty) {
-                        setLocal(() => error = '请输入空间名称');
-                        return;
-                      }
-                      final resolvedParent = parent.isEmpty ? null : parent;
-                      final duplicate = state.locations.any(
-                        (location) =>
-                            location.id != editing?.id &&
-                            location.parentId == resolvedParent &&
-                            location.name == value,
+                onChanged: (_) {
+                  if (error != null) setLocal(() => error = null);
+                },
+              ),
+              const SizedBox(height: 9),
+              AssetIconPicker(
+                value: icon,
+                title: '空间图标',
+                subtitle: '选择便于识别房间、柜子或收纳盒的图标',
+                sheetTitle: '选择空间图标',
+                onChanged: (value) => setLocal(() => icon = value),
+              ),
+              const SizedBox(height: 9),
+              AppSelectField<String>(
+                label: '上级空间',
+                value: parent,
+                options: [
+                  const SelectOption('', '家庭全景（根空间）'),
+                  ...state.locations
+                      .where(
+                        (location) => !blockedParents.contains(location.id),
+                      )
+                      .map((x) => SelectOption(x.id, x.fullPath)),
+                ],
+                onChanged: (value) => setLocal(() => parent = value),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () async {
+                    final value = name.text.trim();
+                    if (value.isEmpty) {
+                      setLocal(() => error = '请输入空间名称');
+                      return;
+                    }
+                    final resolvedParent = parent.isEmpty ? null : parent;
+                    final duplicate = state.locations.any(
+                      (location) =>
+                          location.id != editing?.id &&
+                          location.parentId == resolvedParent &&
+                          location.name == value,
+                    );
+                    if (duplicate) {
+                      setLocal(() => error = '同一层级已存在同名空间');
+                      return;
+                    }
+                    if (editing == null) {
+                      await state.addLocation(
+                        value,
+                        icon: icon,
+                        parentId: resolvedParent,
                       );
-                      if (duplicate) {
-                        setLocal(() => error = '同一层级已存在同名空间');
-                        return;
-                      }
-                      if (editing == null) {
-                        await state.addLocation(
-                          value,
-                          icon: icon,
-                          parentId: resolvedParent,
-                        );
-                      } else {
-                        await state.updateLocation(
-                          editing.id,
-                          name: value,
-                          icon: icon,
-                          parentId: resolvedParent,
-                        );
-                      }
-                      if (context.mounted) Navigator.pop(context);
-                    },
-                    child: Text(editing == null ? '保存空间' : '保存修改'),
-                  ),
+                    } else {
+                      await state.updateLocation(
+                        editing.id,
+                        name: value,
+                        icon: icon,
+                        parentId: resolvedParent,
+                      );
+                    }
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                  child: Text(editing == null ? '保存空间' : '保存修改'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -260,37 +253,35 @@ class SpacesScreen extends StatelessWidget {
   Future<void> _manage(BuildContext context, StorageLocation location) async {
     final action = await showAssetlySheet<String>(
       context,
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SheetHeader(title: location.name, subtitle: location.fullPath),
-            ListTile(
-              leading: const Icon(LucideIcons.pencil),
-              title: const Text('修改空间'),
-              subtitle: const Text('修改名称、图标或上级空间'),
-              onTap: () => Navigator.pop(context, 'edit'),
+      ListView(
+        padding: sheetPadding,
+        shrinkWrap: true,
+        children: [
+          SheetHeader(title: location.name, subtitle: location.fullPath),
+          ListTile(
+            leading: const Icon(LucideIcons.pencil),
+            title: const Text('修改空间'),
+            subtitle: const Text('修改名称、图标或上级空间'),
+            onTap: () => Navigator.pop(context, 'edit'),
+          ),
+          ListTile(
+            leading: const Icon(LucideIcons.folderPlus),
+            title: const Text('添加子空间'),
+            subtitle: const Text('例如柜子、抽屉或收纳盒'),
+            onTap: () => Navigator.pop(context, 'add'),
+          ),
+          ListTile(
+            leading: Icon(
+              LucideIcons.trash2,
+              color: Theme.of(context).colorScheme.error,
             ),
-            ListTile(
-              leading: const Icon(LucideIcons.folderPlus),
-              title: const Text('添加子空间'),
-              subtitle: const Text('例如柜子、抽屉或收纳盒'),
-              onTap: () => Navigator.pop(context, 'add'),
+            title: Text(
+              '删除空间',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-            ListTile(
-              leading: Icon(
-                LucideIcons.trash2,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              title: Text(
-                '删除空间',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              onTap: () => Navigator.pop(context, 'delete'),
-            ),
-          ],
-        ),
+            onTap: () => Navigator.pop(context, 'delete'),
+          ),
+        ],
       ),
     );
     if (!context.mounted) return;
@@ -321,6 +312,7 @@ class SpacesScreen extends StatelessWidget {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: const Text('暂时无法删除'),
           content: Text(
             '“${location.name}”中还有$itemCount 件物品、$childCount 个下级空间。请先移动物品并删除下级空间，避免丢失收纳关系。',
@@ -339,6 +331,7 @@ class SpacesScreen extends StatelessWidget {
         await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
+            scrollable: true,
             title: const Text('删除这个空间？'),
             content: Text('将删除“${location.fullPath}”，此操作无法撤销。'),
             actions: [
@@ -407,132 +400,130 @@ class _StorageStickerSheetState extends State<_StorageStickerSheet> {
       '共 ${contents.length} 件',
       ...contents,
     ].join('\n');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          const SheetHeader(title: '生成收纳贴纸', subtitle: '扫码可直接读取空间名称和当前物品清单'),
-          AppSelectField<String>(
-            label: '选择空间',
-            value: locationId,
-            options: state.locations
-                .map((item) => SelectOption(item.id, item.fullPath))
-                .toList(),
-            onChanged: (value) => setState(() => locationId = value),
-          ),
-          const SizedBox(height: 14),
-          Center(
-            child: RepaintBoundary(
-              key: boundaryKey,
-              child: Container(
-                width: 300,
-                color: Colors.white,
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'ASSETLY · STORAGE',
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                      ),
+    return ListView(
+      padding: sheetPadding,
+      shrinkWrap: true,
+      children: [
+        const SheetHeader(title: '生成收纳贴纸', subtitle: '扫码可直接读取空间名称和当前物品清单'),
+        AppSelectField<String>(
+          label: '选择空间',
+          value: locationId,
+          options: state.locations
+              .map((item) => SelectOption(item.id, item.fullPath))
+              .toList(),
+          onChanged: (value) => setState(() => locationId = value),
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: RepaintBoundary(
+            key: boundaryKey,
+            child: Container(
+              width: 300,
+              color: Colors.white,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'ASSETLY · STORAGE',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${itemIconGlyph(location.icon)} ${location.name}',
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${itemIconGlyph(location.icon)} ${location.name}',
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
                     ),
-                    Text(
-                      location.fullPath,
-                      style: const TextStyle(
-                        color: Color(0xFF71717A),
-                        fontSize: 11,
-                      ),
+                  ),
+                  Text(
+                    location.fullPath,
+                    style: const TextStyle(
+                      color: Color(0xFF71717A),
+                      fontSize: 11,
                     ),
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        QrImageView(
-                          data: qrData,
-                          size: 118,
-                          padding: EdgeInsets.zero,
-                          backgroundColor: Colors.white,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${contents.length} 件物品',
-                                style: const TextStyle(
-                                  color: Colors.black,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      QrImageView(
+                        data: qrData,
+                        size: 118,
+                        padding: EdgeInsets.zero,
+                        backgroundColor: Colors.white,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${contents.length} 件物品',
+                              style: const TextStyle(
+                                color: Colors.black,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
                               ),
-                              const SizedBox(height: 6),
-                              ...contents
-                                  .take(5)
-                                  .map(
-                                    (item) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 3),
-                                      child: Text(
-                                        item,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF3F3F46),
-                                          fontSize: 10,
-                                        ),
+                            ),
+                            const SizedBox(height: 6),
+                            ...contents
+                                .take(5)
+                                .map(
+                                  (item) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 3),
+                                    child: Text(
+                                      item,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF3F3F46),
+                                        fontSize: 10,
                                       ),
                                     ),
                                   ),
-                              if (contents.length > 5)
-                                Text(
-                                  '另有 ${contents.length - 5} 件…',
-                                  style: const TextStyle(
-                                    color: Color(0xFF71717A),
-                                    fontSize: 10,
-                                  ),
                                 ),
-                            ],
-                          ),
+                            if (contents.length > 5)
+                              Text(
+                                '另有 ${contents.length - 5} 件…',
+                                style: const TextStyle(
+                                  color: Color(0xFF71717A),
+                                  fontSize: 10,
+                                ),
+                              ),
+                          ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      '扫码查看标签生成时的收纳清单 · 数据由物语本地生成',
-                      style: TextStyle(color: Color(0xFF71717A), fontSize: 9),
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    '扫码查看标签生成时的收纳清单 · 数据由物语本地生成',
+                    style: TextStyle(color: Color(0xFF71717A), fontSize: 9),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: exporting ? null : () => _share(location.name),
-            icon: exporting
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(LucideIcons.share2, size: 18),
-            label: Text(exporting ? '正在生成…' : '分享 / 打印贴纸'),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: exporting ? null : () => _share(location.name),
+          icon: exporting
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(LucideIcons.share2, size: 18),
+          label: Text(exporting ? '正在生成…' : '分享 / 打印贴纸'),
+        ),
+      ],
     );
   }
 

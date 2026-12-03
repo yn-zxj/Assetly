@@ -20,6 +20,7 @@ class AppController extends ChangeNotifier {
   List<Medicine> medicines = [];
   List<StorageLocation> locations = [];
   List<Category> categories = [];
+  List<Category> medicineCategories = [];
   Set<String> takenMedicineIdsToday = {};
   ThemeMode themeMode = ThemeMode.system;
   Color accent = const Color(0xFF10B981);
@@ -68,15 +69,39 @@ class AppController extends ChangeNotifier {
       database.getMedicines(),
       database.getLocations(),
       database.getCategories(),
+      database.getCategories(kind: CategoryKind.medicine),
       database.getTakenMedicineIdsToday(),
     ).wait;
     items = result.$1;
     medicines = result.$2;
     locations = result.$3;
     categories = result.$4;
-    takenMedicineIdsToday = result.$5;
+    medicineCategories = result.$5;
+    takenMedicineIdsToday = result.$6;
     loading = false;
     notifyListeners();
+  }
+
+  Category? categoryForMedicine(Medicine medicine) => medicineCategories
+      .where(
+        (category) =>
+            category.id == medicine.medicineType ||
+            category.name == medicine.categoryName,
+      )
+      .firstOrNull;
+
+  Future<void> saveCategory(
+    CategoryKind kind,
+    String name, {
+    String? id,
+  }) async {
+    await database.saveCategory(kind, name, id: id);
+    await refresh();
+  }
+
+  Future<void> deleteCategory(CategoryKind kind, String id) async {
+    await database.deleteCategory(kind, id);
+    await refresh();
   }
 
   double get totalValue => items
