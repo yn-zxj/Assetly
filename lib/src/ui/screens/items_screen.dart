@@ -9,6 +9,35 @@ import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import 'item_detail_screen.dart';
 
+enum _ItemSort { recent, dailyCostDesc, priceDesc }
+
+({String label, String dotLabel, Color color}) itemStatusMeta(
+  BuildContext context,
+  String status,
+) {
+  final amber = context.isDark
+      ? const Color(0xFFF59E0B)
+      : const Color(0xFFD97706);
+  return switch (status) {
+    'active' => (
+      label: '服役中',
+      dotLabel: '● 服役中',
+      color: context.colors.primary,
+    ),
+    'idle' => (label: '闲置待售', dotLabel: '● 闲置待售', color: amber),
+    'disposed' => (
+      label: '已处置',
+      dotLabel: '● 已处置',
+      color: context.colors.mutedForeground,
+    ),
+    _ => (
+      label: status,
+      dotLabel: '● $status',
+      color: context.colors.mutedForeground,
+    ),
+  };
+}
+
 class ItemsScreen extends StatefulWidget {
   const ItemsScreen({super.key});
   @override
@@ -16,20 +45,47 @@ class ItemsScreen extends StatefulWidget {
 }
 
 class _ItemsScreenState extends State<ItemsScreen> {
-  String search = '', category = '全部';
+  String search = '', category = '全部', statusFilter = 'all';
+  _ItemSort sortBy = _ItemSort.recent;
+
+  bool get _hasActiveFilter =>
+      statusFilter != 'all' || sortBy != _ItemSort.recent;
+
+  String get _statusLabel => switch (statusFilter) {
+    'active' => '仅服役中',
+    'idle' => '闲置待售',
+    'disposed' => '已处置',
+    _ => '全部',
+  };
+
+  String get _sortLabel => switch (sortBy) {
+    _ItemSort.recent => '最近更新',
+    _ItemSort.dailyCostDesc => '日均成本',
+    _ItemSort.priceDesc => '购买价格',
+  };
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final amber = context.isDark
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFFD97706);
     final visible = state.items
         .where(
           (x) =>
               (category == '全部' || x.categoryName == category) &&
+              (statusFilter == 'all' || x.status == statusFilter) &&
               (search.isEmpty ||
                   '${x.name}${x.barcode}${x.locationPath}${x.description}'
                       .toLowerCase()
                       .contains(search.toLowerCase())),
         )
         .toList();
+    if (sortBy == _ItemSort.dailyCostDesc) {
+      visible.sort((a, b) => b.dailyCost.compareTo(a.dailyCost));
+    } else if (sortBy == _ItemSort.priceDesc) {
+      visible.sort((a, b) => b.purchasePrice.compareTo(a.purchasePrice));
+    }
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -39,6 +95,8 @@ class _ItemsScreenState extends State<ItemsScreen> {
               actions: [
                 IconAction(
                   icon: LucideIcons.slidersHorizontal,
+                  badge: _hasActiveFilter,
+                  tooltip: '筛选与排序',
                   onPressed: () => _filterSheet(context),
                 ),
                 const SizedBox(width: 8),
@@ -81,7 +139,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
                       child: MetricCard(
                         label: '在役资产估值',
                         value:
-                            '¥ ${NumberFormat.compact().format(state.totalValue)}',
+                            '¥ ${NumberFormat.compact(locale: 'zh_CN').format(state.totalValue)}',
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -90,7 +148,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
                         label: '闲置物品',
                         value:
                             '${state.items.where((e) => e.status == 'idle').length} 件',
-                        valueColor: const Color(0xFFD97706),
+                        valueColor: amber,
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -99,20 +157,70 @@ class _ItemsScreenState extends State<ItemsScreen> {
                         label: '日均综合消耗',
                         value:
                             '¥ ${state.totalDailyCost.toStringAsFixed(1)} / 天',
-                        valueColor: context.colors.accent,
+                        valueColor: context.colors.primary,
                       ),
                     ),
                   ],
                 ),
+                if (_hasActiveFilter) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (statusFilter != 'all')
+                              AppBadge(
+                                '状态：$_statusLabel',
+                                icon: LucideIcons.filter,
+                                color: context.colors.primary,
+                              ),
+                            if (sortBy != _ItemSort.recent)
+                              AppBadge(
+                                '排序：$_sortLabel',
+                                icon: LucideIcons.arrowDownUp,
+                                color: context.colors.primary,
+                              ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          statusFilter = 'all';
+                          sortBy = _ItemSort.recent;
+                        }),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text('重置'),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
               ],
             ),
           ),
           if (visible.isEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: EmptyState(
                 title: '没有找到物品',
-                description: '尝试更换关键词或添加一件新物品',
+                description: _hasActiveFilter
+                    ? '当前筛选条件下暂无匹配物品，可重置筛选查看全部'
+                    : '尝试更换关键词或添加一件新物品',
+                action: _hasActiveFilter
+                    ? OutlinedButton.icon(
+                        onPressed: () => setState(() {
+                          statusFilter = 'all';
+                          sortBy = _ItemSort.recent;
+                        }),
+                        icon: const Icon(LucideIcons.rotateCcw, size: 16),
+                        label: const Text('重置筛选'),
+                      )
+                    : null,
               ),
             )
           else
@@ -129,109 +237,206 @@ class _ItemsScreenState extends State<ItemsScreen> {
     );
   }
 
-  void _filterSheet(BuildContext context) => showAssetlySheet(
-    context,
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SheetHeader(title: '筛选与排序'),
-          ListTile(
-            leading: const Icon(LucideIcons.activity),
-            title: const Text('仅显示服役中'),
-            trailing: Switch(
-              value: false,
-              onChanged: (_) {
-                Navigator.pop(context);
-              },
+  void _filterSheet(BuildContext context) {
+    const statusOptions = [
+      ('all', '全部'),
+      ('active', '仅服役中'),
+      ('idle', '闲置待售'),
+      ('disposed', '已处置'),
+    ];
+    const sortOptions = [
+      (_ItemSort.recent, '最近更新', LucideIcons.clock3),
+      (_ItemSort.dailyCostDesc, '日均成本（从高到低）', LucideIcons.trendingUp),
+      (_ItemSort.priceDesc, '购买价格（从高到低）', LucideIcons.walletCards),
+    ];
+
+    showAssetlySheet(
+      context,
+      StatefulBuilder(
+        builder: (sheetContext, setLocal) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHeader(title: '筛选与排序', subtitle: '按资产状态筛选或切换排序方式'),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Text(
+                    '资产状态',
+                    style: Theme.of(sheetContext).textTheme.labelMedium,
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final option in statusOptions)
+                      ChoiceChip(
+                        label: Text(option.$2),
+                        selected: statusFilter == option.$1,
+                        onSelected: (_) {
+                          setState(() => statusFilter = option.$1);
+                          setLocal(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 6),
+                  child: Text(
+                    '排序方式',
+                    style: Theme.of(sheetContext).textTheme.labelMedium,
+                  ),
+                ),
+                for (final option in sortOptions)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: ListTile(
+                      shape: AppShape.all(AppCorner.md),
+                      tileColor: sortBy == option.$1
+                          ? sheetContext.colors.primary.withValues(alpha: .08)
+                          : null,
+                      leading: Icon(
+                        option.$3,
+                        size: 19,
+                        color: sortBy == option.$1
+                            ? sheetContext.colors.primary
+                            : null,
+                      ),
+                      title: Text(option.$2),
+                      trailing: sortBy == option.$1
+                          ? Icon(
+                              LucideIcons.check,
+                              size: 18,
+                              color: sheetContext.colors.primary,
+                            )
+                          : null,
+                      onTap: () {
+                        setState(() => sortBy = option.$1);
+                        setLocal(() {});
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (_hasActiveFilter) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            setState(() {
+                              statusFilter = 'all';
+                              sortBy = _ItemSort.recent;
+                            });
+                            setLocal(() {});
+                          },
+                          child: const Text('重置'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        child: const Text('完成'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          ListTile(
-            leading: const Icon(LucideIcons.arrowDownUp),
-            title: const Text('按日均成本排序'),
-            trailing: const Icon(LucideIcons.chevronRight),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ItemTile extends StatelessWidget {
   const _ItemTile({required this.item});
   final AssetItem item;
   @override
-  Widget build(BuildContext context) => ShadCard(
-    padding: const EdgeInsets.all(10),
-    onTap: () => Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 50,
-          height: 50,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: context.colors.muted,
-            shape: AppShape.all(AppCorner.md),
+  Widget build(BuildContext context) {
+    final status = itemStatusMeta(context, item.status);
+    final metaParts = [
+      if (item.locationPath.isNotEmpty) item.locationPath,
+      if (item.barcode.isNotEmpty) item.barcode,
+    ];
+    final priceStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return ShadCard(
+      padding: const EdgeInsets.all(10),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: context.colors.muted,
+              shape: AppShape.all(AppCorner.md),
+            ),
+            child: ItemIconArt(item.icon, size: 26),
           ),
-          child: ItemIconArt(item.icon, size: 26),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                if (metaParts.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    metaParts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Text(
+                  '¥ ${NumberFormat('#,##0.00').format(item.purchasePrice)} · ${item.status == 'disposed' ? '服役' : '在役'} ${item.daysInService} 天',
+                  style: priceStyle,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge,
+              AppBadge(
+                '¥ ${item.dailyCost.toStringAsFixed(1)} / 天',
+                color: item.status == 'active' ? null : status.color,
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 6),
               Text(
-                [
-                  if (item.locationPath.isNotEmpty) item.locationPath,
-                  item.barcode.isEmpty ? '无条码' : item.barcode,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              Text(
-                '¥ ${NumberFormat('#,##0.00').format(item.purchasePrice)} · 在役 ${item.daysInService} 天',
-                style: Theme.of(context).textTheme.bodySmall,
+                status.dotLabel,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: status.color,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
-        ),
-        const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            AppBadge(
-              '¥ ${item.dailyCost.toStringAsFixed(1)} / 天',
-              color: item.status == 'idle' ? const Color(0xFFD97706) : null,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              item.status == 'active' ? '● 服役中' : '● 闲置待售',
-              style: TextStyle(
-                fontSize: 10.5,
-                color: item.status == 'active'
-                    ? context.colors.accent
-                    : const Color(0xFFD97706),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 Future<bool> showItemForm(
@@ -291,7 +496,6 @@ Future<bool> showItemForm(
             ),
             TextField(
               controller: name,
-              autofocus: item == null,
               decoration: const InputDecoration(labelText: '物品名称 *'),
             ),
             const SizedBox(height: 10),

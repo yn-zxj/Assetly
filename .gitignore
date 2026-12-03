@@ -44,3 +44,22 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# --- Legacy Tauri/React scaffold (project migrated to Flutter) ---
+/src-tauri/
+/node_modules/
+/dist/
+/index.html
+/package.json
+/pnpm-lock.yaml
+/tsconfig*.json
+/vite.config.ts
+/bump-version.sh
+
+# --- Android signing material (never commit) ---
+*.jks
+*.keystore
+*.jks.b64
+key.properties
+android/key.properties
+android/release.jks

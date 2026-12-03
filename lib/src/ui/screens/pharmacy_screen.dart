@@ -62,19 +62,16 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
                   '常备家庭药箱',
                   subtitle: '${state.medicines.length} 种药品',
                 ),
-                SizedBox(
-                  height: 38,
-                  child: PillFilterBar<String>(
-                    value: filter,
-                    onChanged: (value) => setState(() => filter = value),
-                    options: [
-                      const PillFilterOption('all', '全部'),
-                      ...medicineTypeOptions.map(
-                        (option) =>
-                            PillFilterOption(option.value, option.label),
-                      ),
-                    ],
-                  ),
+                PillFilterBar<String>(
+                  value: filter,
+                  onChanged: (value) => setState(() => filter = value),
+                  options: [
+                    const PillFilterOption('all', '全部'),
+                    ...medicineTypeOptions.map(
+                      (option) =>
+                          PillFilterOption(option.value, option.label),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 if (visible.isEmpty)
@@ -142,7 +139,7 @@ class _ProgressCard extends StatelessWidget {
                       strokeWidth: 7,
                       strokeCap: StrokeCap.round,
                       backgroundColor: context.colors.muted,
-                      color: context.colors.accent,
+                      color: context.colors.primary,
                     ),
                   ),
                 ),
@@ -151,6 +148,7 @@ class _ProgressCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -171,7 +169,9 @@ class _ProgressCard extends StatelessWidget {
                     ),
                     Text(
                       '$completed / $total 项',
-                      style: Theme.of(context).textTheme.labelLarge,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
@@ -200,7 +200,7 @@ class _ScheduleCard extends StatelessWidget {
     return ShadCard(
       onTap: () => _openMedicineDetail(context, medicine),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           AppBadge(
             medicine.slots.firstOrNull ?? '--:--',
@@ -259,12 +259,34 @@ class _MedicineTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = medicine.daysUntilExpiry;
     final hasExpiry = days != 999999;
-    final danger = hasExpiry && days <= 30;
+    final isExpired = hasExpiry && days < 0;
+    final isExpiringSoon = hasExpiry && days >= 0 && days <= 30;
+    final errorColor = Theme.of(context).colorScheme.error;
+    final amber = context.isDark
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFFD97706);
+    final expiryText = !hasExpiry
+        ? '未设置有效期'
+        : isExpired
+        ? '已过期 ${-days} 天'
+        : days == 0
+        ? '今天到期'
+        : isExpiringSoon
+        ? '仅剩 $days 天到期'
+        : '$days 天后到期';
+    final expiryColor = !hasExpiry
+        ? context.colors.mutedForeground
+        : isExpired
+        ? errorColor
+        : isExpiringSoon
+        ? amber
+        : context.colors.primary;
     final option = medicineTypeOptions
         .where((item) => item.value == medicine.medicineType)
         .firstOrNull;
     return ShadCard(
       padding: const EdgeInsets.all(11),
+      borderColor: isExpired ? errorColor.withValues(alpha: .45) : null,
       onTap: () => _openMedicineDetail(context, medicine),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,14 +296,12 @@ class _MedicineTile extends StatelessWidget {
             height: 48,
             alignment: Alignment.center,
             decoration: ShapeDecoration(
-              color: context.colors.accent.withValues(alpha: .1),
+              color: isExpired
+                  ? errorColor.withValues(alpha: .12)
+                  : context.colors.muted,
               shape: AppShape.all(AppCorner.md),
             ),
-            child: Icon(
-              option?.icon ?? LucideIcons.pill,
-              size: 22,
-              color: context.colors.accent,
-            ),
+            child: ItemIconArt(resolveMedicineIcon(medicine), size: 26),
           ),
           const SizedBox(width: 11),
           Expanded(
@@ -298,6 +318,11 @@ class _MedicineTile extends StatelessWidget {
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    if (isExpired) ...[
+                      AppBadge('已过期', color: errorColor),
+                      const SizedBox(width: 4),
+                    ],
                     AppBadge(option?.label ?? '其他'),
                   ],
                 ),
@@ -316,16 +341,11 @@ class _MedicineTile extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
-                  !hasExpiry
-                      ? '未设置有效期'
-                      : danger
-                      ? '仅剩 $days 天到期'
-                      : '$days 天后到期',
+                  expiryText,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: danger
-                        ? const Color(0xFFD97706)
-                        : context.colors.accent,
+                    color: expiryColor,
                     fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],

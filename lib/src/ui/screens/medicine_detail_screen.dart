@@ -3,10 +3,24 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../app.dart';
+import '../../data/item_icons.dart';
 import '../../data/models.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import 'medicine_form.dart';
+
+String resolveMedicineIcon(Medicine medicine) {
+  final raw = medicine.icon.trim();
+  final slug = itemIconSlug(raw);
+  if (raw.isEmpty || raw == '💊' || slug == null || slug == 'package') {
+    return medicineTypeIconValue(
+      medicine.medicineType,
+      unit: medicine.unit,
+      name: medicine.name,
+    );
+  }
+  return raw;
+}
 
 class MedicineDetailScreen extends StatelessWidget {
   const MedicineDetailScreen({super.key, required this.medicine});
@@ -20,6 +34,17 @@ class MedicineDetailScreen extends StatelessWidget {
         .firstOrNull;
     final days = medicine.daysUntilExpiry;
     final hasExpiry = days != 999999;
+    final isExpired = hasExpiry && days < 0;
+    final isExpiringSoon = hasExpiry && days >= 0 && days <= 30;
+    final errorColor = Theme.of(context).colorScheme.error;
+    final amber = context.isDark
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFFD97706);
+    final expiryColor = isExpired
+        ? errorColor
+        : isExpiringSoon
+        ? amber
+        : null;
     final expiryText = !hasExpiry
         ? '未设置有效期'
         : days < 0
@@ -29,201 +54,205 @@ class MedicineDetailScreen extends StatelessWidget {
         : '$days 天后到期';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('药品完整详情')),
-      body: ListView(
-        padding: pagePadding,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 62,
-                height: 62,
-                alignment: Alignment.center,
-                decoration: ShapeDecoration(
-                  color: context.colors.accent.withValues(alpha: .1),
-                  shape: AppShape.all(AppCorner.lg),
+      appBar: subPageAppBar(context, title: '药品完整详情'),
+      body: VerticalEdgeFade(
+        child: ListView(
+          padding: pagePadding,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 62,
+                  height: 62,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: isExpired
+                        ? errorColor.withValues(alpha: .12)
+                        : context.colors.muted,
+                    shape: AppShape.all(AppCorner.lg),
+                  ),
+                  child: ItemIconArt(resolveMedicineIcon(medicine), size: 34),
                 ),
-                child: Icon(
-                  type?.icon ?? LucideIcons.pill,
-                  size: 30,
-                  color: context.colors.accent,
-                ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        AppBadge(type?.label ?? '其他'),
-                        AppBadge(
-                          medicine.isTaking ? '正在服用' : '常备药品',
-                          color: medicine.isTaking
-                              ? context.colors.accent
-                              : context.colors.mutedForeground,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      medicine.name,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    Text(
-                      expiryText,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: hasExpiry && days <= 30
-                            ? const Color(0xFFD97706)
-                            : null,
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (isExpired) AppBadge('已过期', color: errorColor),
+                          AppBadge(type?.label ?? '其他'),
+                          AppBadge(
+                            medicine.isTaking ? '正在服用' : '常备药品',
+                            color: medicine.isTaking
+                                ? context.colors.primary
+                                : context.colors.mutedForeground,
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ShadCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      LucideIcons.fileText,
-                      size: 18,
-                      color: context.colors.accent,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '服用 / 使用说明',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  medicine.dosageInstructions.isEmpty
-                      ? '未填写服用/使用说明'
-                      : medicine.dosageInstructions,
-                  style: Theme.of(context).textTheme.bodyMedium,
+                      const SizedBox(height: 7),
+                      Text(
+                        medicine.name,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      Text(
+                        expiryText,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: expiryColor,
+                          fontWeight: isExpired || isExpiringSoon
+                              ? FontWeight.w700
+                              : null,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          ShadCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                _MedicineDetailRow(
-                  icon: LucideIcons.packageCheck,
-                  label: '当前库存',
-                  value:
-                      '${medicine.remainingQuantity.toStringAsFixed(0)} ${medicine.unit}',
-                ),
-                const Hairline(),
-                _MedicineDetailRow(
-                  icon: LucideIcons.calendarClock,
-                  label: '有效期',
-                  value: medicine.expiryDate.isEmpty
-                      ? '未设置'
-                      : '${medicine.expiryDate} · $expiryText',
-                ),
-                const Hairline(),
-                _MedicineDetailRow(
-                  icon: LucideIcons.factory,
-                  label: '生产厂商',
-                  value: medicine.manufacturer.isEmpty
-                      ? '未记录'
-                      : medicine.manufacturer,
-                ),
-                const Hairline(),
-                _MedicineDetailRow(
-                  icon: LucideIcons.mapPin,
-                  label: '存放位置',
-                  value: medicine.locationPath.isEmpty
-                      ? '未设置'
-                      : medicine.locationPath,
-                ),
-                const Hairline(),
-                _MedicineDetailRow(
-                  icon: LucideIcons.shoppingBag,
-                  label: '购买信息',
-                  value: _purchaseText(medicine),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          ShadCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      LucideIcons.bellRing,
-                      size: 18,
-                      color: medicine.isTaking
-                          ? context.colors.accent
-                          : context.colors.mutedForeground,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '用药计划',
+            const SizedBox(height: 16),
+            ShadCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.fileText,
+                        size: 18,
+                        color: context.colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '服用 / 使用说明',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    ),
-                    AppBadge(medicine.isTaking ? '已开启' : '未开启'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _PlanLine(label: '频率', value: _frequencyText(medicine)),
-                const SizedBox(height: 8),
-                _PlanLine(
-                  label: '时间',
-                  value: medicine.slots.isEmpty
-                      ? '未设置'
-                      : medicine.slots.join('、'),
-                ),
-                const SizedBox(height: 8),
-                _PlanLine(label: '周期', value: _durationText(medicine)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _edit(context),
-                  icon: const Icon(LucideIcons.pencil, size: 18),
-                  label: const Text('编辑药品'),
-                ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    medicine.dosageInstructions.isEmpty
+                        ? '未填写服用/使用说明'
+                        : medicine.dosageInstructions,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _delete(context),
-                  icon: const Icon(LucideIcons.trash2, size: 18),
-                  label: const Text('删除药品'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(height: 12),
+            ShadCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _MedicineDetailRow(
+                    icon: LucideIcons.packageCheck,
+                    label: '当前库存',
+                    value:
+                        '${medicine.remainingQuantity.toStringAsFixed(0)} ${medicine.unit}',
+                  ),
+                  const Hairline(),
+                  _MedicineDetailRow(
+                    icon: LucideIcons.calendarClock,
+                    label: '有效期',
+                    value: medicine.expiryDate.isEmpty
+                        ? '未设置'
+                        : '${medicine.expiryDate} · $expiryText',
+                    valueColor: expiryColor,
+                  ),
+                  const Hairline(),
+                  _MedicineDetailRow(
+                    icon: LucideIcons.factory,
+                    label: '生产厂商',
+                    value: medicine.manufacturer.isEmpty
+                        ? '未记录'
+                        : medicine.manufacturer,
+                  ),
+                  const Hairline(),
+                  _MedicineDetailRow(
+                    icon: LucideIcons.mapPin,
+                    label: '存放位置',
+                    value: medicine.locationPath.isEmpty
+                        ? '未设置'
+                        : medicine.locationPath,
+                  ),
+                  const Hairline(),
+                  _MedicineDetailRow(
+                    icon: LucideIcons.shoppingBag,
+                    label: '购买信息',
+                    value: _purchaseText(medicine),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            ShadCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.bellRing,
+                        size: 18,
+                        color: medicine.isTaking
+                            ? context.colors.primary
+                            : context.colors.mutedForeground,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '用药计划',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      AppBadge(medicine.isTaking ? '已开启' : '未开启'),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _PlanLine(label: '频率', value: _frequencyText(medicine)),
+                  const SizedBox(height: 8),
+                  _PlanLine(
+                    label: '时间',
+                    value: medicine.slots.isEmpty
+                        ? '未设置'
+                        : medicine.slots.join('、'),
+                  ),
+                  const SizedBox(height: 8),
+                  _PlanLine(label: '周期', value: _durationText(medicine)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _edit(context),
+                    icon: const Icon(LucideIcons.pencil, size: 18),
+                    label: const Text('编辑药品'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _delete(context),
+                    icon: const Icon(LucideIcons.trash2, size: 18),
+                    label: const Text('删除药品'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-        ],
+              ],
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
   }
@@ -290,10 +319,12 @@ class _MedicineDetailRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.valueColor,
   });
 
   final IconData icon;
   final String label, value;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -308,7 +339,12 @@ class _MedicineDetailRow extends StatelessWidget {
             children: [
               Text(label, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 2),
-              Text(value, style: Theme.of(context).textTheme.labelLarge),
+              Text(
+                value,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: valueColor),
+              ),
             ],
           ),
         ),

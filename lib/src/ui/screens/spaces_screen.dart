@@ -16,6 +16,9 @@ import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 
+bool _matchesLocationPath(String path, StorageLocation location) =>
+    path == location.fullPath || path.startsWith('${location.fullPath} >');
+
 class SpacesScreen extends StatelessWidget {
   const SpacesScreen({super.key});
   @override
@@ -43,22 +46,6 @@ class SpacesScreen extends StatelessWidget {
             padding: pagePadding,
             sliver: SliverList.list(
               children: [
-                ShadCard(
-                  color: context.colors.muted,
-                  child: Row(
-                    children: [
-                      const Icon(LucideIcons.map, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '当前聚焦：家庭全景',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
                 ...roots.map(
                   (root) => Padding(
                     padding: const EdgeInsets.only(bottom: 9),
@@ -67,10 +54,10 @@ class SpacesScreen extends StatelessWidget {
                       locations: state.locations,
                       items: [
                         ...state.items.where(
-                          (x) => x.locationPath.startsWith(root.name),
+                          (x) => _matchesLocationPath(x.locationPath, root),
                         ),
                         ...state.medicines.where(
-                          (x) => x.locationPath.startsWith(root.name),
+                          (x) => _matchesLocationPath(x.locationPath, root),
                         ),
                       ],
                       onManage: (location) => _manage(context, location),
@@ -81,12 +68,12 @@ class SpacesScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: ShapeDecoration(
-                    color: context.colors.accent.withValues(
+                    color: context.colors.primary.withValues(
                       alpha: context.isDark ? .12 : .06,
                     ),
                     shape: AppShape.all(
                       AppCorner.lg,
-                      border: context.colors.accent.withValues(alpha: .18),
+                      border: context.colors.primary.withValues(alpha: .18),
                     ),
                   ),
                   child: Column(
@@ -97,7 +84,7 @@ class SpacesScreen extends StatelessWidget {
                           Icon(
                             LucideIcons.qrCode,
                             size: 20,
-                            color: context.colors.accent,
+                            color: context.colors.primary,
                           ),
                           const SizedBox(width: 9),
                           Expanded(
@@ -406,19 +393,11 @@ class _StorageStickerSheetState extends State<_StorageStickerSheet> {
       orElse: () => state.locations.first,
     );
     final assets = state.items
-        .where(
-          (item) =>
-              item.locationPath == location.fullPath ||
-              item.locationPath.startsWith('${location.fullPath} >'),
-        )
+        .where((item) => _matchesLocationPath(item.locationPath, location))
         .map((item) => '${itemIconGlyph(item.icon)} ${item.name}')
         .toList();
     final medicines = state.medicines
-        .where(
-          (item) =>
-              item.locationPath == location.fullPath ||
-              item.locationPath.startsWith('${location.fullPath} >'),
-        )
+        .where((item) => _matchesLocationPath(item.locationPath, location))
         .map((item) => '💊 ${item.name}')
         .toList();
     final contents = [...assets, ...medicines];
@@ -628,8 +607,10 @@ class _SpaceCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
-                      '${items.length} 件在役物品 · 资产总值 ¥ ${NumberFormat('#,##0').format(value)}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      '${items.length} 件物品 · 资产总值 ¥ ${NumberFormat('#,##0').format(value)}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),

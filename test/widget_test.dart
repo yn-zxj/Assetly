@@ -207,8 +207,15 @@ void main() {
       }
       if (label == '设置') {
         expect(find.textContaining('v1.3.3'), findsWidgets);
+        expect(find.text('关于物语'), findsOneWidget);
+
+        await tester.tap(find.text('关于物语'));
+        await tester.pumpAndSettle();
         expect(find.text('检查更新'), findsOneWidget);
         expect(find.text('当前已是最新版本'), findsOneWidget);
+        expect(find.text('运行日志'), findsOneWidget);
+        await tester.tapAt(const Offset(8, 8));
+        await tester.pumpAndSettle();
 
         await tester.tap(find.text('配置大模型'));
         await tester.pumpAndSettle();

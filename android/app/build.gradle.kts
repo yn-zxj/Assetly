@@ -34,7 +34,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.assetly.home"
+        // Optional suffix (e.g. ".preview") so a side-by-side build can be installed
+        // next to the release-signed app without touching its data.
+        val appIdSuffix = System.getenv("ASSETLY_APP_ID_SUFFIX")?.trim().orEmpty()
+        applicationId = "com.assetly.home$appIdSuffix"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

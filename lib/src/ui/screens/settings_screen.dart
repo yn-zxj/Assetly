@@ -9,10 +9,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
 import '../../data/app_database.dart';
-import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
-import '../widgets/update_dialog.dart';
 import 'about_screen.dart';
 import 'ai_settings_screen.dart';
 import 'theme_screen.dart';
@@ -38,13 +36,13 @@ class SettingsScreen extends StatelessWidget {
         StaggeredEntry(
           index: 0,
           child: SettingSection(
-            icon: LucideIcons.settings,
-            label: '设置',
+            icon: LucideIcons.slidersHorizontal,
+            label: '常规与外观',
             children: [
               SettingRow(
                 icon: LucideIcons.palette,
                 title: '主题与外观',
-                subtitle: '深浅模式、主题色彩与图标风格',
+                subtitle: '深浅模式、主题色彩与首页动态光影',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const ThemeScreen()),
@@ -152,35 +150,24 @@ class SettingsScreen extends StatelessWidget {
           index: 3,
           child: SettingSection(
             icon: LucideIcons.info,
-            label: '关于',
+            label: '应用信息',
             children: [
               SettingRow(
-                icon: LucideIcons.refreshCw,
-                title: '检查更新',
-                subtitle: _updateSubtitle(state),
-                onTap: state.checkingForUpdates
-                    ? null
-                    : () => _checkForUpdates(context, state),
-                trailing: state.checkingForUpdates
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : state.availableUpdate != null
-                    ? AppBadge(
-                        state.availableUpdate!.tagName,
-                        color: context.colors.accent,
-                      )
-                    : null,
-              ),
-              SettingRow(
-                icon: LucideIcons.fileText,
-                title: '关于、运行日志与开源许可',
-                subtitle: '${state.displayVersion} Stable · Local-First 架构',
+                icon: LucideIcons.packageCheck,
+                title: '关于物语',
+                subtitle: state.availableUpdate != null
+                    ? '${state.displayVersion} · 发现新版本 ${state.availableUpdate!.tagName}'
+                    : '${state.displayVersion} · 检查更新与运行日志',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const AboutScreen()),
                 ),
+                trailing: state.availableUpdate != null
+                    ? AppBadge(
+                        state.availableUpdate!.tagName,
+                        color: context.colors.primary,
+                      )
+                    : null,
                 chevron: true,
               ),
             ],
@@ -188,33 +175,6 @@ class SettingsScreen extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  String _updateSubtitle(AppController state) {
-    if (state.checkingForUpdates) return '正在查询 GitHub Releases…';
-    if (state.availableUpdate != null) {
-      return '发现 ${state.availableUpdate!.tagName}，点击查看更新';
-    }
-    if (state.updateError != null) return state.updateError!;
-    if (state.checkedForUpdates) return '当前已是最新版本';
-    return '自动检查 GitHub 发布的新版本';
-  }
-
-  Future<void> _checkForUpdates(
-    BuildContext context,
-    AppController state,
-  ) async {
-    final release = await state.checkForUpdates(force: true);
-    if (!context.mounted) return;
-    if (release != null) {
-      await showAppUpdateDialog(
-        context,
-        release: release,
-        currentVersion: state.appVersion,
-      );
-      return;
-    }
-    showTopNotice(context, state.updateError ?? '当前已是最新版本');
   }
 
   Future<void> _backupSheet(BuildContext context) async {

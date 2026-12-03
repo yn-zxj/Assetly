@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import 'item_icons.dart';
 import 'models.dart';
 
 class AppDatabase {
@@ -24,7 +25,25 @@ class AppDatabase {
         await _seed(db);
       },
       onUpgrade: (db, oldVersion, newVersion) => _upgrade(db),
+      onOpen: (db) => _backfillSeededCategoryIcons(db),
     );
+  }
+
+  static final _defaultCategoryIcons = <String, String>{
+    'cat-digital': itemIconValue('laptop'),
+    'cat-daily': itemIconValue('package'),
+    'cat-apparel': itemIconValue('shirt'),
+    'cat-home': itemIconValue('sofa'),
+    'cat-medicine': itemIconValue('medicine_pill'),
+  };
+
+  Future<void> _backfillSeededCategoryIcons(Database db) async {
+    for (final entry in _defaultCategoryIcons.entries) {
+      await db.rawUpdate(
+        'UPDATE categories SET icon=? WHERE id=? AND (icon IS NULL OR icon=\'\')',
+        [entry.value, entry.key],
+      );
+    }
   }
 
   Future<void> _createSchema(Database db) async {
@@ -98,11 +117,11 @@ class AppDatabase {
     // Categories are part of the product vocabulary rather than example data.
     // Assets, medicines and spaces intentionally start empty on a fresh install.
     final categories = [
-      ['cat-digital', '数码家电', '', '#18181B'],
-      ['cat-daily', '生活日用', '', '#71717A'],
-      ['cat-apparel', '服饰鞋包', '', '#52525B'],
-      ['cat-home', '家具家居', '', '#78716C'],
-      ['cat-medicine', '药品保健', '', '#10B981'],
+      ['cat-digital', '数码家电', itemIconValue('laptop'), '#18181B'],
+      ['cat-daily', '生活日用', itemIconValue('package'), '#71717A'],
+      ['cat-apparel', '服饰鞋包', itemIconValue('shirt'), '#52525B'],
+      ['cat-home', '家具家居', itemIconValue('sofa'), '#78716C'],
+      ['cat-medicine', '药品保健', itemIconValue('medicine_pill'), '#10B981'],
     ];
     for (var i = 0; i < categories.length; i++) {
       final c = categories[i];
@@ -275,7 +294,7 @@ class AppDatabase {
 
   Future<void> saveLocation(
     String name, {
-    String icon = '📍',
+    String icon = 'asset:pin',
     String? parentId,
   }) async {
     final now = DateTime.now().toIso8601String();

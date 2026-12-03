@@ -23,8 +23,11 @@ class AppController extends ChangeNotifier {
   Set<String> takenMedicineIdsToday = {};
   ThemeMode themeMode = ThemeMode.system;
   Color accent = const Color(0xFF10B981);
+  bool _heroMotionEnabled = true;
   bool separateAiModels = false;
   bool loading = true;
+
+  bool get heroMotionEnabled => _heroMotionEnabled;
   String appVersion = '';
   String buildNumber = '';
   AppRelease? availableUpdate;
@@ -52,6 +55,7 @@ class AppController extends ChangeNotifier {
       orElse: () => ThemeMode.system,
     );
     accent = _accentFor(prefs.getString('accent') ?? 'emerald');
+    _heroMotionEnabled = prefs.getBool('hero_motion_enabled') ?? true;
     separateAiModels = await database.getSetting('ai_model_mode') == 'separate';
     await refresh();
   }
@@ -110,6 +114,14 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> setAccentColor(Color color) => setAccent(accentHex(color));
+
+  Future<void> setHeroMotionEnabled(bool enabled) async {
+    if (_heroMotionEnabled == enabled) return;
+    _heroMotionEnabled = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('hero_motion_enabled', enabled);
+  }
 
   static String accentHex(Color color) =>
       '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';

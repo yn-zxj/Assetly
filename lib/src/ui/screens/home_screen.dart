@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -8,141 +11,286 @@ import '../../data/models.dart';
 import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/hero_silk_backdrop.dart';
 import 'item_detail_screen.dart';
 import 'smart_entry_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+const _tabularStyle = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+
+/// Curated, visually distinct category palette that harmonizes with all 7
+/// Assetly themes and adapts cleanly to Dark mode via [adaptiveForegroundColor].
+const _categoryPalette = <Color>[
+  Color(0xFF2E7CF6), // Azure
+  Color(0xFF10B981), // Emerald
+  Color(0xFF8B5CF6), // Violet
+  Color(0xFFF59E0B), // Amber
+  Color(0xFFEC4899), // Rose
+  Color(0xFF06B6D4), // Cyan
+  Color(0xFF6366F1), // Indigo
+  Color(0xFFF97316), // Coral
+];
+
+Color _categoryColor(
+  BuildContext context,
+  String name,
+  int index, {
+  Map<String, Color>? configuredColors,
+}) {
+  if (name == '未分类' || name == '其他') {
+    return context.isDark ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
+  }
+  final configured = configuredColors?[name];
+  final base = configured ?? _categoryPalette[index % _categoryPalette.length];
+  return adaptiveForegroundColor(context, base);
+}
+
+Map<String, Color> _distinctConfiguredCategoryColors(
+  List<Category> categories,
+) {
+  final parsed = <String, Color>{};
+  final counts = <int, int>{};
+  for (final c in categories) {
+    final color = _parseHexColor(c.color);
+    if (color == null) continue;
+    // Skip default neutral zinc/gray placeholder colors so categories get
+    // distinct palette hues instead of monochrome bars.
+    final hsl = HSLColor.fromColor(color);
+    if (hsl.saturation < 0.14) continue;
+    parsed[c.name] = color;
+    counts.update(color.toARGB32(), (v) => v + 1, ifAbsent: () => 1);
+  }
+  // Only honor configured colors that are unique across categories.
+  return {
+    for (final entry in parsed.entries)
+      if ((counts[entry.value.toARGB32()] ?? 0) == 1) entry.key: entry.value,
+  };
+}
+
+Color? _parseHexColor(String raw) {
+  final cleaned = raw.trim().replaceFirst('#', '');
+  if (cleaned.length != 6) return null;
+  final value = int.tryParse(cleaned, radix: 16);
+  if (value == null) return null;
+  return Color(0xFF000000 | value);
+}
+
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onNavigate});
   final ValueChanged<int> onNavigate;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final ValueNotifier<double> _scrollParallax = ValueNotifier<double>(0.0);
+  bool _heroVisible = true;
+
+  @override
+  void dispose() {
+    _scrollParallax.dispose();
+    super.dispose();
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final pixels = notification.metrics.pixels;
+    final nextParallax = (pixels / 240.0).clamp(0.0, 1.0);
+    if ((nextParallax - _scrollParallax.value).abs() > 0.002) {
+      _scrollParallax.value = nextParallax;
+    }
+    final nextVisible = pixels < 260.0;
+    if (nextVisible != _heroVisible) {
+      setState(() => _heroVisible = nextVisible);
+    }
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: PageHeader(
-            title: '物语',
-            subtitle: '${_formatChineseDate(DateTime.now())} · 家庭资产全景',
-            actions: [
-              IconAction(
-                icon: LucideIcons.search,
-                onPressed: () => onNavigate(1),
-                tooltip: '搜索',
-              ),
-              const SizedBox(width: 8),
-              IconAction(
-                icon: LucideIcons.bell,
-                onPressed: () => _alerts(context),
-                badge: state.expiringMedicines.isNotEmpty,
-                tooltip: '提醒',
-              ),
-            ],
+    final now = DateTime.now();
+    final currentMonthStats = _currentMonthSummary(state.items, now);
+    final activeItems = state.items
+        .where((item) => item.status != 'disposed')
+        .toList();
+    final categoryBreakdown = _categoryValues(activeItems);
+    final configuredColors = _distinctConfiguredCategoryColors(
+      state.categories,
+    );
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: PageHeader(
+              title: '物语',
+              subtitle: '${_formatChineseDate(now)} · 家庭资产全景',
+              actions: [
+                IconAction(
+                  icon: LucideIcons.search,
+                  onPressed: () => widget.onNavigate(1),
+                  tooltip: '搜索',
+                ),
+                const SizedBox(width: 8),
+                IconAction(
+                  icon: LucideIcons.bell,
+                  onPressed: () => _alerts(context),
+                  badge: state.expiringMedicines.isNotEmpty,
+                  tooltip: '提醒',
+                ),
+              ],
+            ),
           ),
-        ),
-        SliverPadding(
-          padding: pagePadding,
-          sliver: SliverList.list(
-            children: [
-              _AssetHero(
-                totalValue: state.totalValue,
-                activeCount: state.activeCount,
-                dailyCost: state.totalDailyCost,
-                onScan: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        SmartEntryScreen(initialMode: EntryMode.barcode),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ShadCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SmartEntryScreen(initialMode: EntryMode.ai),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const TintedIcon(icon: LucideIcons.sparkles),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'AI 拍照录入',
-                            style: Theme.of(context).textTheme.labelLarge,
+          SliverPadding(
+            padding: pagePadding,
+            sliver: SliverList.list(
+              children: [
+                StaggeredEntry(
+                  index: 0,
+                  child: _AssetHero(
+                    totalValue: state.totalValue,
+                    activeCount: state.activeCount,
+                    dailyCost: state.totalDailyCost,
+                    currentMonthAmount: currentMonthStats.amount,
+                    currentMonthCount: currentMonthStats.itemCount,
+                    categoryBreakdown: categoryBreakdown,
+                    configuredColors: configuredColors,
+                    heroMotionEnabled: state.heroMotionEnabled,
+                    isHeroVisible: _heroVisible,
+                    scrollProgressListenable: _scrollParallax,
+                    onOpenAnalytics: state.items.isEmpty
+                        ? null
+                        : () => _showFullAnalytics(
+                            context,
+                            state.items,
+                            state.categories,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '多模态识别物品与药品，自动填充表单',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
+                    onScan: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            SmartEntryScreen(initialMode: EntryMode.barcode),
                       ),
                     ),
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: context.colors.mutedForeground,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              if (state.items.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                _AnalyticsCard(items: state.items),
-              ],
-              const SizedBox(height: 12),
-              _MedicationBoard(state: state),
-              if (state.expiringMedicines.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _ExpiryAlert(
-                  name: state.expiringMedicines.first.name,
-                  days: state.expiringMedicines.first.daysUntilExpiry,
-                  location: state.expiringMedicines.first.locationPath,
-                ),
-              ],
-              const SizedBox(height: 12),
-              SectionTitle(
-                '在役资产精选',
-                trailing: TextButton(
-                  onPressed: () => onNavigate(1),
-                  child: Text('查看全部 ${state.items.length} >'),
-                ),
-              ),
-              if (state.items.isEmpty)
-                EmptyState(
-                  title: '资产库还是空的',
-                  description: '从第一件物品开始建立你的本地资产档案',
-                  action: FilledButton.icon(
-                    onPressed: () => onNavigate(1),
-                    icon: const Icon(LucideIcons.plus, size: 18),
-                    label: const Text('添加第一件物品'),
-                  ),
-                )
-              else
-                ...state.items
-                    .take(4)
-                    .map(
-                      (item) => Padding(
-                        padding: const EdgeInsets.only(bottom: 9),
-                        child: _HomeItemTile(item: item),
+                StaggeredEntry(
+                  index: 1,
+                  child: ShadCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            SmartEntryScreen(initialMode: EntryMode.ai),
                       ),
                     ),
-            ],
+                    child: Row(
+                      children: [
+                        const TintedIcon(icon: LucideIcons.sparkles),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'AI 拍照录入',
+                                style: Theme.of(context).textTheme.labelLarge,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '多模态识别物品与药品，自动填充表单',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: context.colors.mutedForeground,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (state.items.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  StaggeredEntry(
+                    index: 2,
+                    child: _AnalyticsCard(
+                      items: state.items,
+                      categoriesMeta: state.categories,
+                      configuredColors: configuredColors,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                StaggeredEntry(
+                  index: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _MedicationBoard(state: state),
+                      if (state.expiringMedicines.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _ExpiryAlert(
+                          name: state.expiringMedicines.first.name,
+                          days: state.expiringMedicines.first.daysUntilExpiry,
+                          location: state.expiringMedicines.first.locationPath,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                StaggeredEntry(
+                  index: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionTitle(
+                        '在役资产精选',
+                        trailing: TextButton(
+                          onPressed: () => widget.onNavigate(1),
+                          child: Text('查看全部 ${state.items.length} >'),
+                        ),
+                      ),
+                      if (state.items.isEmpty)
+                        EmptyState(
+                          title: '资产库还是空的',
+                          description: '从第一件物品开始建立你的本地资产档案',
+                          action: FilledButton.icon(
+                            onPressed: () => widget.onNavigate(1),
+                            icon: const Icon(LucideIcons.plus, size: 18),
+                            label: const Text('添加第一件物品'),
+                          ),
+                        )
+                      else
+                        ...state.items
+                            .take(4)
+                            .map(
+                              (item) => Padding(
+                                padding: const EdgeInsets.only(bottom: 9),
+                                child: _HomeItemTile(item: item),
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -163,19 +311,202 @@ class HomeScreen extends StatelessWidget {
                 title: '目前没有提醒',
                 description: '临期药品、低库存和质保提醒会显示在这里',
               ),
-            ...state.expiringMedicines.map(
-              (m) => ListTile(
-                leading: const TintedIcon(
-                  icon: LucideIcons.alertTriangle,
-                  color: Color(0xFFD97706),
+            ...state.expiringMedicines.map((m) {
+              final expired = m.daysUntilExpiry < 0;
+              final statusColor = expired
+                  ? Theme.of(context).colorScheme.error
+                  : const Color(0xFFD97706);
+              final expiryText = expired
+                  ? '已过期 ${m.daysUntilExpiry.abs()} 天'
+                  : (m.daysUntilExpiry == 0
+                        ? '今日到期'
+                        : '${m.daysUntilExpiry} 天后到期');
+              return ListTile(
+                leading: TintedIcon(
+                  icon: expired
+                      ? LucideIcons.alertOctagon
+                      : LucideIcons.alertTriangle,
+                  color: statusColor,
                   size: 38,
                   iconSize: 18,
                   radius: AppCorner.sm,
                 ),
                 title: Text(m.name),
                 subtitle: Text(
-                  '${m.daysUntilExpiry} 天后到期 · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
+                  '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
                 ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AssetHero extends StatefulWidget {
+  const _AssetHero({
+    required this.totalValue,
+    required this.activeCount,
+    required this.dailyCost,
+    required this.currentMonthAmount,
+    required this.currentMonthCount,
+    required this.categoryBreakdown,
+    required this.configuredColors,
+    required this.heroMotionEnabled,
+    required this.isHeroVisible,
+    required this.scrollProgressListenable,
+    required this.onScan,
+    this.onOpenAnalytics,
+  });
+
+  final double totalValue;
+  final int activeCount;
+  final double dailyCost;
+  final double currentMonthAmount;
+  final int currentMonthCount;
+  final Map<String, double> categoryBreakdown;
+  final Map<String, Color> configuredColors;
+  final bool heroMotionEnabled;
+  final bool isHeroVisible;
+  final ValueListenable<double> scrollProgressListenable;
+  final VoidCallback onScan;
+  final VoidCallback? onOpenAnalytics;
+
+  @override
+  State<_AssetHero> createState() => _AssetHeroState();
+}
+
+class _AssetHeroState extends State<_AssetHero> {
+  final ValueNotifier<Offset> _pointer = ValueNotifier<Offset>(
+    const Offset(0.5, 0.5),
+  );
+
+  @override
+  void dispose() {
+    _pointer.dispose();
+    super.dispose();
+  }
+
+  void _updatePointer(PointerEvent event) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.isEmpty) return;
+    final local = box.globalToLocal(event.position);
+    _pointer.value = Offset(
+      (local.dx / box.size.width).clamp(0.0, 1.0),
+      (local.dy / box.size.height).clamp(0.0, 1.0),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.colors.accent;
+    final borderTint = adaptiveForegroundColor(context, accent);
+    final showRibbon =
+        widget.totalValue > 0 && widget.categoryBreakdown.isNotEmpty;
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _updatePointer,
+      onPointerMove: _updatePointer,
+      child: ShadCard(
+        padding: EdgeInsets.zero,
+        clip: true,
+        elevated: true,
+        borderColor: borderTint.withValues(alpha: context.isDark ? .26 : .20),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppCorner.lg),
+                child: HeroSilkBackdrop(
+                  accent: accent,
+                  cardColor: context.colors.card,
+                  isDark: context.isDark,
+                  enabled: widget.heroMotionEnabled,
+                  isVisible: widget.isHeroVisible,
+                  pointerListenable: _pointer,
+                  scrollProgressListenable: widget.scrollProgressListenable,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '家庭资产总值',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: .6,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      const _LocalPrivacyBadge(),
+                      const Spacer(),
+                      AppBadge('在役中 ${widget.activeCount} 件', color: accent),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: AnimatedMoney(
+                          value: widget.totalValue,
+                          style: Theme.of(context).textTheme.displaySmall,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _ScanOrb(
+                        onTap: widget.onScan,
+                        motionEnabled:
+                            widget.heroMotionEnabled && widget.isHeroVisible,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      _HeroStat(
+                        label: '日均消耗',
+                        value: '¥${widget.dailyCost.toStringAsFixed(1)} / 天',
+                      ),
+                      Container(
+                        width: 1,
+                        height: 24,
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        color: context.colors.border.withValues(alpha: .8),
+                      ),
+                      _HeroStat(
+                        label: '本月新增',
+                        value: widget.currentMonthCount == 0
+                            ? '¥0 · 0 件'
+                            : '${formatCompactYuan(widget.currentMonthAmount)} · ${widget.currentMonthCount} 件',
+                      ),
+                    ],
+                  ),
+                  if (showRibbon) ...[
+                    const SizedBox(height: 14),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.colors.border.withValues(
+                        alpha: context.isDark ? .65 : .75,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _PortfolioCategoryRibbon(
+                      total: widget.totalValue,
+                      categories: widget.categoryBreakdown,
+                      configuredColors: widget.configuredColors,
+                      onTap: widget.onOpenAnalytics,
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
@@ -185,110 +516,175 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _AssetHero extends StatelessWidget {
-  const _AssetHero({
-    required this.totalValue,
-    required this.activeCount,
-    required this.dailyCost,
-    required this.onScan,
+class _LocalPrivacyBadge extends StatelessWidget {
+  const _LocalPrivacyBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
+    decoration: ShapeDecoration(
+      color: context.colors.muted.withValues(alpha: context.isDark ? .76 : .82),
+      shape: AppShape.all(
+        AppCorner.full,
+        border: context.colors.border.withValues(alpha: .65),
+        width: .5,
+      ),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(LucideIcons.lock, size: 10, color: context.colors.mutedForeground),
+        const SizedBox(width: 3),
+        Text(
+          '本机存储',
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            color: context.colors.mutedForeground,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PortfolioCategoryRibbon extends StatelessWidget {
+  const _PortfolioCategoryRibbon({
+    required this.total,
+    required this.categories,
+    required this.configuredColors,
+    this.onTap,
   });
 
-  final double totalValue;
-  final int activeCount;
-  final double dailyCost;
-  final VoidCallback onScan;
+  final double total;
+  final Map<String, double> categories;
+  final Map<String, Color> configuredColors;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.colors.accent;
-    return ShadCard(
-      padding: EdgeInsets.zero,
-      clip: true,
-      elevated: true,
-      borderColor: accent.withValues(alpha: context.isDark ? .3 : .2),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          accent.withValues(alpha: context.isDark ? .26 : .14),
-          context.colors.card,
-        ],
-        stops: const [0, .82],
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -52,
-            top: -64,
-            child: Container(
-              width: 196,
-              height: 196,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    accent.withValues(alpha: context.isDark ? .2 : .12),
-                    accent.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      '家庭资产总值',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: .6,
+    final entries = categories.entries.where((e) => e.value > 0).toList();
+    if (entries.isEmpty || total <= 0) return const SizedBox.shrink();
+
+    // Keep up to 4 top categories and fold the tail into "其他" for visual clarity.
+    final segments = <MapEntry<String, double>>[];
+    if (entries.length <= 4) {
+      segments.addAll(entries);
+    } else {
+      segments.addAll(entries.take(3));
+      final rest = entries
+          .skip(3)
+          .fold<double>(0, (sum, entry) => sum + entry.value);
+      segments.add(MapEntry('其他', rest));
+    }
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 7.5,
+          child: Row(
+            children: [
+              for (var i = 0; i < segments.length; i++) ...[
+                if (i > 0) const SizedBox(width: 3),
+                Expanded(
+                  flex: math.max(
+                    4,
+                    ((segments[i].value / total) * 1000).round(),
+                  ),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: _categoryColor(
+                        context,
+                        segments[i].key,
+                        i,
+                        configuredColors: configuredColors,
                       ),
+                      shape: AppShape.pill,
                     ),
-                    const Spacer(),
-                    AppBadge('在役中 $activeCount 件', color: accent),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: AnimatedMoney(
-                        value: totalValue,
-                        style: Theme.of(context).textTheme.displaySmall,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    _ScanOrb(onTap: onScan),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    _HeroStat(
-                      label: '日均消耗',
-                      value: '¥${dailyCost.toStringAsFixed(1)} / 天',
-                    ),
-                    Container(
-                      width: 1,
-                      height: 26,
-                      margin: const EdgeInsets.symmetric(horizontal: 14),
-                      color: context.colors.border,
-                    ),
-                    _HeroStat(label: '数据存储', value: '仅保存在本机'),
-                  ],
+                    child: const SizedBox.expand(),
+                  ),
                 ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < math.min(3, segments.length); i++)
+                    _CategoryLegendPill(
+                      color: _categoryColor(
+                        context,
+                        segments[i].key,
+                        i,
+                        configuredColors: configuredColors,
+                      ),
+                      label: segments[i].key,
+                      percent: ((segments[i].value / total) * 100).round(),
+                    ),
+                ],
+              ),
+            ),
+            if (onTap != null)
+              Icon(
+                LucideIcons.chevronRight,
+                size: 15,
+                color: context.colors.mutedForeground,
+              ),
+          ],
+        ),
+      ],
+    );
+
+    if (onTap == null) return content;
+    return ElasticPress(
+      maxGrowth: 4,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: content,
       ),
     );
   }
+}
+
+class _CategoryLegendPill extends StatelessWidget {
+  const _CategoryLegendPill({
+    required this.color,
+    required this.label,
+    required this.percent,
+  });
+
+  final Color color;
+  final String label;
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 5),
+      Text(
+        '$label $percent%',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ],
+  );
 }
 
 class _HeroStat extends StatelessWidget {
@@ -301,63 +697,181 @@ class _HeroStat extends StatelessWidget {
     children: [
       Text(label, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 3),
-      Text(value, style: Theme.of(context).textTheme.labelLarge),
+      Text(
+        value,
+        style: Theme.of(context).textTheme.labelLarge?.merge(_tabularStyle),
+      ),
     ],
   );
 }
 
-class _ScanOrb extends StatelessWidget {
-  const _ScanOrb({required this.onTap});
+class _ScanOrb extends StatefulWidget {
+  const _ScanOrb({required this.onTap, required this.motionEnabled});
   final VoidCallback onTap;
+  final bool motionEnabled;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      ElasticPress(
-        maxGrowth: 6,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 60,
-            height: 60,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  context.colors.primary,
-                  Color.lerp(context.colors.primary, Colors.black, .18)!,
+  State<_ScanOrb> createState() => _ScanOrbState();
+}
+
+class _ScanOrbState extends State<_ScanOrb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3400),
+  );
+  late final AppLifecycleListener _lifecycle;
+  bool _lifecycleActive = true;
+  bool _disableAnimations = false;
+  bool _tickerModeEnabled = true;
+
+  bool get _isLiveAppBinding => WidgetsBinding.instance is WidgetsFlutterBinding;
+
+  bool get _shouldPulse =>
+      widget.motionEnabled &&
+      _lifecycleActive &&
+      !_disableAnimations &&
+      _tickerModeEnabled &&
+      _isLiveAppBinding;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => _setLifecycleActive(true),
+      onShow: () => _setLifecycleActive(true),
+      onInactive: () => _setLifecycleActive(false),
+      onPause: () => _setLifecycleActive(false),
+      onHide: () => _setLifecycleActive(false),
+    );
+  }
+
+  void _setLifecycleActive(bool active) {
+    if (_lifecycleActive == active) return;
+    _lifecycleActive = active;
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    if (_shouldPulse) {
+      if (!_pulse.isAnimating) {
+        _pulse.repeat(reverse: true);
+      }
+    } else if (_pulse.isAnimating) {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _disableAnimations = MediaQuery.disableAnimationsOf(context);
+    _tickerModeEnabled = TickerMode.valuesOf(context).enabled;
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ScanOrb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.motionEnabled != widget.motionEnabled) {
+      _syncPulse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = context.colors.primary;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ElasticPress(
+          maxGrowth: 6,
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: SizedBox(
+              width: 68,
+              height: 68,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, _) {
+                        final breath = Curves.easeInOutSine.transform(
+                          _pulse.value,
+                        );
+                        final ringScale = _shouldPulse
+                            ? 0.96 + breath * 0.16
+                            : 1.0;
+                        final ringAlpha = _shouldPulse
+                            ? (context.isDark ? 0.14 : 0.10) + breath * 0.14
+                            : (context.isDark ? 0.16 : 0.12);
+                        return Transform.scale(
+                          scale: ringScale,
+                          child: Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: primary.withValues(alpha: ringAlpha),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  Container(
+                    width: 60,
+                    height: 60,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          primary,
+                          Color.lerp(primary, Colors.black, .18)!,
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: primary.withValues(alpha: .35),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      LucideIcons.scanLine,
+                      size: 25,
+                      color: context.colors.onPrimary,
+                    ),
+                  ),
                 ],
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: context.colors.primary.withValues(alpha: .35),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Icon(
-              LucideIcons.scanLine,
-              size: 25,
-              color: context.colors.onPrimary,
             ),
           ),
         ),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        '扫码录入',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
+        const SizedBox(height: 4),
+        Text(
+          '扫码录入',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _HomeItemTile extends StatelessWidget {
@@ -365,70 +879,76 @@ class _HomeItemTile extends StatelessWidget {
   final AssetItem item;
 
   @override
-  Widget build(BuildContext context) => ShadCard(
-    padding: const EdgeInsets.all(12),
-    onTap: () => Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 50,
-          height: 50,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: context.colors.muted,
-            shape: AppShape.all(AppCorner.md),
+  Widget build(BuildContext context) {
+    final badgeColor = switch (item.status) {
+      'idle' => const Color(0xFFD97706),
+      'disposed' => context.colors.mutedForeground,
+      _ => context.colors.accent,
+    };
+    return ShadCard(
+      padding: const EdgeInsets.all(12),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ItemDetailScreen(item: item)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: context.colors.muted,
+              shape: AppShape.all(AppCorner.md),
+            ),
+            child: ItemIconArt(item.icon, size: 26),
           ),
-          child: ItemIconArt(item.icon, size: 26),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  [
+                    if (item.locationPath.isNotEmpty) item.locationPath,
+                    '服役 ${item.daysInService} 天',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge,
+              AppBadge(
+                '¥ ${item.dailyCost.toStringAsFixed(1)} / 天',
+                color: badgeColor,
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 5),
               Text(
-                [
-                  if (item.locationPath.isNotEmpty) item.locationPath,
-                  '服役 ${item.daysInService} 天',
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
+                '原价 ¥${NumberFormat('#,##0').format(item.purchasePrice)}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 10.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ),
-        ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            AppBadge(
-              '¥ ${item.dailyCost.toStringAsFixed(1)} / 天',
-              color: item.status == 'idle'
-                  ? const Color(0xFFD97706)
-                  : context.colors.accent,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              '原价 ¥${NumberFormat('#,##0').format(item.purchasePrice)}',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(fontSize: 10.5),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _MedicationBoard extends StatelessWidget {
@@ -543,9 +1063,13 @@ class _CheckButton extends StatelessWidget {
     maxGrowth: 5,
     enabled: !done,
     child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: done ? null : onPressed,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
+        key: ValueKey(Theme.of(context).brightness),
+        duration: TickerMode.valuesOf(context).enabled
+            ? const Duration(milliseconds: 260)
+            : Duration.zero,
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: ShapeDecoration(
@@ -581,8 +1105,14 @@ class _CheckButton extends StatelessWidget {
 }
 
 class _AnalyticsCard extends StatelessWidget {
-  const _AnalyticsCard({required this.items});
+  const _AnalyticsCard({
+    required this.items,
+    required this.categoriesMeta,
+    required this.configuredColors,
+  });
   final List<AssetItem> items;
+  final List<Category> categoriesMeta;
+  final Map<String, Color> configuredColors;
 
   @override
   Widget build(BuildContext context) {
@@ -604,6 +1134,15 @@ class _AnalyticsCard extends StatelessWidget {
     final leadingPercent = total <= 0 || leadingCategory == null
         ? 0.0
         : leadingCategory.value / total;
+    final leadingColor = leadingCategory == null
+        ? adaptiveForegroundColor(context, context.colors.accent)
+        : _categoryColor(
+            context,
+            leadingCategory.key,
+            0,
+            configuredColors: configuredColors,
+          );
+
     return ShadCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -626,17 +1165,18 @@ class _AnalyticsCard extends StatelessWidget {
                 ),
               ),
               TextButton(
-                onPressed: () => _showFullAnalytics(context, items),
+                onPressed: () =>
+                    _showFullAnalytics(context, items, categoriesMeta),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
+                  minimumSize: const Size(0, 36),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Row(
+                child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text('近 6 个月'),
-                    const SizedBox(width: 2),
+                    SizedBox(width: 2),
                     Icon(LucideIcons.chevronRight, size: 16),
                   ],
                 ),
@@ -651,20 +1191,24 @@ class _AnalyticsCard extends StatelessWidget {
             children: [
               Text(
                 '¥ ${NumberFormat('#,##0.00').format(currentMonth?.amount ?? 0)}',
-                style: Theme.of(context).textTheme.headlineMedium,
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineMedium?.merge(_tabularStyle),
               ),
               const SizedBox(width: 7),
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
                   '${currentMonth?.itemCount ?? 0} 件',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.merge(_tabularStyle),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          SizedBox(height: 118, child: _PurchaseTrendChart(months: months)),
+          SizedBox(height: 124, child: _PurchaseTrendChart(months: months)),
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppCorner.full),
@@ -672,7 +1216,7 @@ class _AnalyticsCard extends StatelessWidget {
               value: leadingPercent,
               minHeight: 7,
               backgroundColor: context.colors.muted,
-              color: context.colors.accent,
+              color: leadingColor,
             ),
           ),
           const SizedBox(height: 7),
@@ -683,11 +1227,15 @@ class _AnalyticsCard extends StatelessWidget {
                 leadingCategory == null
                     ? '暂无分类数据'
                     : '${leadingCategory.key} ${(leadingPercent * 100).round()}%',
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.merge(_tabularStyle),
               ),
               Text(
-                '总资产 ¥${NumberFormat.compact().format(total)}',
-                style: Theme.of(context).textTheme.bodySmall,
+                '总资产 ${formatCompactYuan(total)}',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.merge(_tabularStyle),
               ),
             ],
           ),
@@ -703,7 +1251,7 @@ class _PurchaseTrendChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.colors.accent;
+    final lineColor = adaptiveForegroundColor(context, context.colors.accent);
     final maxAmount = months.fold<double>(0, (value, month) {
       return month.amount > value ? month.amount : value;
     });
@@ -713,109 +1261,115 @@ class _PurchaseTrendChart extends StatelessWidget {
         FlSpot(index.toDouble(), months[index].amount),
     ];
 
-    return LineChart(
-      LineChartData(
-        minX: 0,
-        maxX: (months.length - 1).clamp(1, double.infinity).toDouble(),
-        minY: 0,
-        maxY: chartMax,
-        clipData: const FlClipData.all(),
-        borderData: FlBorderData(show: false),
-        gridData: FlGridData(
-          show: true,
-          drawVerticalLine: false,
-          horizontalInterval: chartMax / 3,
-          getDrawingHorizontalLine: (_) => FlLine(
-            color: context.colors.border.withValues(alpha: .55),
-            strokeWidth: 1,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+      child: LineChart(
+        LineChartData(
+          minX: 0,
+          maxX: (months.length - 1).clamp(1, double.infinity).toDouble(),
+          minY: 0,
+          maxY: chartMax,
+          clipData: const FlClipData.none(),
+          borderData: FlBorderData(show: false),
+          gridData: FlGridData(
+            show: true,
+            drawVerticalLine: false,
+            horizontalInterval: chartMax / 3,
+            getDrawingHorizontalLine: (_) => FlLine(
+              color: context.colors.border.withValues(alpha: .55),
+              strokeWidth: 1,
+            ),
           ),
-        ),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            rightTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            leftTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                interval: 1,
+                reservedSize: 24,
+                getTitlesWidget: (value, meta) {
+                  final index = value.round();
+                  if (value != index || index < 0 || index >= months.length) {
+                    return const SizedBox.shrink();
+                  }
+                  return SideTitleWidget(
+                    meta: meta,
+                    space: 8,
+                    child: Text(
+                      '${months[index].month.month}月',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          leftTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              interval: 1,
-              reservedSize: 24,
-              getTitlesWidget: (value, meta) {
-                final index = value.round();
-                if (value != index || index < 0 || index >= months.length) {
-                  return const SizedBox.shrink();
-                }
-                return SideTitleWidget(
-                  meta: meta,
-                  space: 6,
-                  child: Text(
-                    '${months[index].month.month}月',
-                    style: Theme.of(context).textTheme.bodySmall,
+          lineTouchData: LineTouchData(
+            touchSpotThreshold: 22,
+            touchTooltipData: LineTouchTooltipData(
+              fitInsideHorizontally: true,
+              fitInsideVertically: true,
+              tooltipBorderRadius: BorderRadius.circular(AppCorner.md),
+              getTooltipColor: (_) => Theme.of(context).colorScheme.onSurface,
+              getTooltipItems: (spots) => spots.map((spot) {
+                final month = months[spot.x.round()];
+                return LineTooltipItem(
+                  '${month.month.year}年${month.month.month}月\n¥${NumberFormat('#,##0.00').format(month.amount)} · ${month.itemCount} 件',
+                  TextStyle(
+                    color: Theme.of(context).colorScheme.surface,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 );
-              },
+              }).toList(),
             ),
           ),
-        ),
-        lineTouchData: LineTouchData(
-          touchSpotThreshold: 22,
-          touchTooltipData: LineTouchTooltipData(
-            fitInsideHorizontally: true,
-            fitInsideVertically: true,
-            tooltipBorderRadius: BorderRadius.circular(AppCorner.md),
-            getTooltipColor: (_) => Theme.of(context).colorScheme.onSurface,
-            getTooltipItems: (spots) => spots.map((spot) {
-              final month = months[spot.x.round()];
-              return LineTooltipItem(
-                '${month.month.year}年${month.month.month}月\n¥${NumberFormat('#,##0.00').format(month.amount)} · ${month.itemCount} 件',
-                TextStyle(
-                  color: Theme.of(context).colorScheme.surface,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+          lineBarsData: [
+            LineChartBarData(
+              spots: spots,
+              isCurved: true,
+              curveSmoothness: .32,
+              preventCurveOverShooting: true,
+              barWidth: 2.6,
+              color: lineColor,
+              isStrokeCapRound: true,
+              dotData: FlDotData(
+                show: true,
+                getDotPainter: (spot, _, _, _) => FlDotCirclePainter(
+                  radius: spot.x == months.length - 1 ? 3.8 : 2.6,
+                  color: lineColor,
+                  strokeWidth: 2,
+                  strokeColor: context.colors.card,
                 ),
-              );
-            }).toList(),
-          ),
+              ),
+              belowBarData: BarAreaData(
+                show: true,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    lineColor.withValues(alpha: context.isDark ? .26 : .28),
+                    lineColor.withValues(alpha: .01),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
-        lineBarsData: [
-          LineChartBarData(
-            spots: spots,
-            isCurved: true,
-            curveSmoothness: .32,
-            preventCurveOverShooting: true,
-            barWidth: 2.6,
-            color: accent,
-            isStrokeCapRound: true,
-            dotData: FlDotData(
-              show: true,
-              getDotPainter: (spot, _, _, _) => FlDotCirclePainter(
-                radius: spot.x == months.length - 1 ? 3.4 : 2.2,
-                color: accent,
-                strokeWidth: 2,
-                strokeColor: context.colors.card,
-              ),
-            ),
-            belowBarData: BarAreaData(
-              show: true,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  accent.withValues(alpha: .3),
-                  accent.withValues(alpha: .01),
-                ],
-              ),
-            ),
-          ),
-        ],
+        duration: TickerMode.valuesOf(context).enabled
+            ? const Duration(milliseconds: 420)
+            : Duration.zero,
+        curve: Curves.easeOutCubic,
       ),
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
     );
   }
 }
@@ -830,6 +1384,25 @@ class _MonthlyPurchase {
   final DateTime month;
   final double amount;
   final int itemCount;
+}
+
+_MonthlyPurchase _currentMonthSummary(List<AssetItem> items, DateTime now) {
+  var amount = 0.0;
+  var count = 0;
+  for (final item in items) {
+    final purchaseDate = DateTime.tryParse(item.purchaseDate);
+    if (purchaseDate != null &&
+        purchaseDate.year == now.year &&
+        purchaseDate.month == now.month) {
+      count++;
+      amount += item.purchasePrice;
+    }
+  }
+  return _MonthlyPurchase(
+    month: DateTime(now.year, now.month),
+    amount: amount,
+    itemCount: count,
+  );
 }
 
 String _formatChineseDate(DateTime date) {
@@ -898,8 +1471,9 @@ Map<String, double> _categoryValues(List<AssetItem> items) {
 
 Future<void> _showFullAnalytics(
   BuildContext context,
-  List<AssetItem> items,
-) async {
+  List<AssetItem> items, [
+  List<Category> categoriesMeta = const [],
+]) async {
   final months = _monthlyPurchases(items);
   final activeItems = items.where((item) => item.status != 'disposed').toList();
   final total = activeItems.fold<double>(
@@ -908,6 +1482,8 @@ Future<void> _showFullAnalytics(
   );
   final currentMonth = months.lastOrNull;
   final categories = _categoryValues(activeItems);
+  final configuredColors = _distinctConfiguredCategoryColors(categoriesMeta);
+  final categoryList = categories.entries.toList();
   final range = months.isEmpty
       ? '暂无月份记录'
       : '${months.first.month.year}年${months.first.month.month}月至今';
@@ -932,36 +1508,53 @@ Future<void> _showFullAnalytics(
             Expanded(
               child: MetricCard(
                 label: '资产原值',
-                value: '¥${NumberFormat.compact().format(total)}',
+                value: formatCompactYuan(total),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: MetricCard(
                 label: '本月新增',
-                value:
-                    '¥${NumberFormat.compact().format(currentMonth?.amount ?? 0)}',
+                value: formatCompactYuan(currentMonth?.amount ?? 0),
               ),
             ),
           ],
         ),
         const SizedBox(height: 18),
         const SectionTitle('分类占比', subtitle: '按当前在役资产原值计算'),
-        if (categories.isEmpty)
+        if (categoryList.isEmpty)
           Text('暂无分类数据', style: Theme.of(context).textTheme.bodySmall)
         else
-          ...categories.entries.map((entry) {
+          ...List.generate(categoryList.length, (i) {
+            final entry = categoryList[i];
             final percent = total <= 0 ? 0.0 : entry.value / total;
+            final barColor = _categoryColor(
+              context,
+              entry.key,
+              i,
+              configuredColors: configuredColors,
+            );
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Column(
                 children: [
                   Row(
                     children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: barColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(child: Text(entry.key)),
                       Text(
                         '¥${NumberFormat('#,##0').format(entry.value)} · ${(percent * 100).round()}%',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.merge(_tabularStyle),
                       ),
                     ],
                   ),
@@ -972,7 +1565,7 @@ Future<void> _showFullAnalytics(
                       value: percent,
                       minHeight: 7,
                       backgroundColor: context.colors.muted,
-                      color: context.colors.accent,
+                      color: barColor,
                     ),
                   ),
                 ],
@@ -980,34 +1573,204 @@ Future<void> _showFullAnalytics(
             );
           }),
         const SizedBox(height: 12),
-        const SectionTitle('全部月份', subtitle: '按购买日期归属月份，每件物品只统计一次'),
-        ...months.reversed.map(
-          (month) => ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                color: context.colors.muted,
-                shape: AppShape.all(AppCorner.sm),
-              ),
-              child: Text(
-                '${month.month.month}月',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-            ),
-            title: Text('${month.month.year}年${month.month.month}月'),
-            subtitle: Text('${month.itemCount} 件新增物品'),
-            trailing: Text(
-              '¥${NumberFormat('#,##0.00').format(month.amount)}',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
-        ),
+        _MonthlyHistorySection(months: months.reversed.toList()),
       ],
     ),
   );
+}
+
+sealed class _MonthRowItem {}
+
+class _SingleMonthRow extends _MonthRowItem {
+  _SingleMonthRow(this.month);
+  final _MonthlyPurchase month;
+}
+
+class _CollapsedZeroRun extends _MonthRowItem {
+  _CollapsedZeroRun(this.months);
+  final List<_MonthlyPurchase> months;
+}
+
+class _MonthlyHistorySection extends StatefulWidget {
+  const _MonthlyHistorySection({required this.months});
+  final List<_MonthlyPurchase> months;
+
+  @override
+  State<_MonthlyHistorySection> createState() => _MonthlyHistorySectionState();
+}
+
+class _MonthlyHistorySectionState extends State<_MonthlyHistorySection> {
+  bool _showAllMonths = false;
+
+  List<_MonthRowItem> _buildRows() {
+    if (_showAllMonths) {
+      return widget.months.map(_SingleMonthRow.new).toList();
+    }
+    final rows = <_MonthRowItem>[];
+    var i = 0;
+    while (i < widget.months.length) {
+      final m = widget.months[i];
+      // Always keep the latest month (index 0) and any month with purchases.
+      if (i == 0 || m.itemCount > 0 || m.amount > 0) {
+        rows.add(_SingleMonthRow(m));
+        i++;
+        continue;
+      }
+      // Group consecutive zero-spend months.
+      final run = <_MonthlyPurchase>[];
+      while (i < widget.months.length &&
+          widget.months[i].itemCount == 0 &&
+          widget.months[i].amount == 0) {
+        run.add(widget.months[i]);
+        i++;
+      }
+      if (run.length >= 2) {
+        rows.add(_CollapsedZeroRun(run));
+      } else {
+        rows.add(_SingleMonthRow(run.first));
+      }
+    }
+    return rows;
+  }
+
+  bool get _hasCollapsibleRuns {
+    var consecutiveZeros = 0;
+    for (var i = 1; i < widget.months.length; i++) {
+      final m = widget.months[i];
+      if (m.itemCount == 0 && m.amount == 0) {
+        consecutiveZeros++;
+        if (consecutiveZeros >= 2) return true;
+      } else {
+        consecutiveZeros = 0;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _buildRows();
+    final hasRuns = _hasCollapsibleRuns;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          '全部月份',
+          subtitle: '按购买日期归属月份，每件物品只统计一次',
+          trailing: hasRuns
+              ? TextButton(
+                  onPressed: () =>
+                      setState(() => _showAllMonths = !_showAllMonths),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(_showAllMonths ? '折叠空月' : '展开全部'),
+                )
+              : null,
+        ),
+        for (final row in rows)
+          switch (row) {
+            _SingleMonthRow(:final month) => _buildMonthTile(context, month),
+            _CollapsedZeroRun(:final months) => _buildCollapsedRun(
+              context,
+              months,
+            ),
+          },
+      ],
+    );
+  }
+
+  Widget _buildMonthTile(BuildContext context, _MonthlyPurchase month) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: context.colors.muted,
+            shape: AppShape.all(AppCorner.sm),
+          ),
+          child: Text(
+            '${month.month.month}月',
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.merge(_tabularStyle),
+          ),
+        ),
+        title: Text('${month.month.year}年${month.month.month}月'),
+        subtitle: Text('${month.itemCount} 件新增物品'),
+        trailing: Text(
+          '¥${NumberFormat('#,##0.00').format(month.amount)}',
+          style: Theme.of(context).textTheme.labelLarge?.merge(_tabularStyle),
+        ),
+      );
+
+  Widget _buildCollapsedRun(
+    BuildContext context,
+    List<_MonthlyPurchase> run,
+  ) {
+    final newest = run.first.month;
+    final oldest = run.last.month;
+    final rangeLabel = oldest.year == newest.year
+        ? '${oldest.year}年${oldest.month}月 – ${newest.month}月'
+        : '${oldest.year}年${oldest.month}月 – ${newest.year}年${newest.month}月';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: InkWell(
+        onTap: () => setState(() => _showAllMonths = true),
+        borderRadius: BorderRadius.circular(AppCorner.md),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: ShapeDecoration(
+            color: context.colors.muted.withValues(alpha: .7),
+            shape: AppShape.all(
+              AppCorner.md,
+              border: context.colors.border.withValues(alpha: .6),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                LucideIcons.chevronsUpDown,
+                size: 16,
+                color: context.colors.mutedForeground,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      rangeLabel,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: context.colors.mutedForeground,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    Text(
+                      '连续 ${run.length} 个月无新增购入',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '点击展开',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ExpiryAlert extends StatelessWidget {
@@ -1020,46 +1783,53 @@ class _ExpiryAlert extends StatelessWidget {
   final int days;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(13),
-    decoration: ShapeDecoration(
-      color: const Color(
-        0xFFD97706,
-      ).withValues(alpha: context.isDark ? .16 : .08),
-      shape: AppShape.all(
-        AppCorner.md,
-        border: const Color(0xFFD97706).withValues(alpha: .28),
+  Widget build(BuildContext context) {
+    final expired = days < 0;
+    final rawTone = expired
+        ? Theme.of(context).colorScheme.error
+        : const Color(0xFFD97706);
+    final tone = adaptiveForegroundColor(context, rawTone);
+    final headline = expired
+        ? '已过期提醒：$name 已过期 ${days.abs()} 天'
+        : (days == 0 ? '临期提醒：$name 今日到期' : '临期提醒：$name 剩余 $days 天到期');
+
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: ShapeDecoration(
+        color: tone.withValues(alpha: context.isDark ? .15 : .08),
+        shape: AppShape.all(AppCorner.md, border: tone.withValues(alpha: .28)),
       ),
-    ),
-    child: Row(
-      children: [
-        const Icon(
-          LucideIcons.alertTriangle,
-          color: Color(0xFFD97706),
-          size: 20,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '临期提醒：$name 剩余 $days 天到期',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFFD97706),
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                '存放空间：$location',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+      child: Row(
+        children: [
+          Icon(
+            expired ? LucideIcons.alertOctagon : LucideIcons.alertTriangle,
+            color: tone,
+            size: 20,
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  headline,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: tone,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  '存放空间：$location',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

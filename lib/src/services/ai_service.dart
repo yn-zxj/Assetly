@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../data/item_icons.dart';
+
 class AiRecognizedItem {
   const AiRecognizedItem({
     required this.name,
@@ -17,10 +19,11 @@ class AiRecognizedItem {
     this.medicineType = 'internal',
     this.unit = '片',
     this.remainingQuantity = 1,
+    this.icon = '',
   });
   final bool isMedicine;
   final String name, description, barcode, category, expiry, manufacturer;
-  final String medicineType, unit;
+  final String medicineType, unit, icon;
   final double remainingQuantity;
 }
 
@@ -91,7 +94,7 @@ class AiService {
                   {
                     'type': 'text',
                     'text':
-                        '识别图片中的家庭物品或药品。首先判断它应进入普通物品库还是家庭药箱。只返回一个 JSON 对象，不要使用 Markdown，字段为：record_type（只能是 item 或 medicine）、name、description、barcode、category、expiry、manufacturer、medicine_type、remaining_quantity、unit。药品、外用药、医疗制剂和保健药品使用 medicine；其他物品使用 item。category 从 数码家电、生活日用、服饰鞋包、家具家居、药品保健 中选择。medicine_type 从 internal、external、emergency、injection、inhaled、ophthalmic 中选择。expiry 使用 yyyy-MM-dd，无法识别的字段返回空字符串。',
+                        '识别图片中的家庭物品或药品。首先判断它应进入普通物品库还是家庭药箱。只返回一个 JSON 对象，不要使用 Markdown，字段为：record_type（只能是 item 或 medicine）、name、description、barcode、category、expiry、manufacturer、medicine_type、remaining_quantity、unit、icon_slug。药品、外用药、医疗制剂和保健药品使用 medicine；其他物品使用 item。category 从 数码家电、生活日用、服饰鞋包、家具家居、药品保健 中选择。medicine_type 从 internal、external、emergency、injection、inhaled、ophthalmic 中选择。icon_slug 从以下可选图标代号中选择最贴合的一项：$itemIconPromptCatalog。expiry 使用 yyyy-MM-dd，无法识别的字段返回空字符串。',
                   },
                   {
                     'type': 'image_url',
@@ -154,19 +157,32 @@ class AiService {
         recordType == 'drug' ||
         recordType == '药品' ||
         category.contains('药');
+    final resolvedName = '${data['name'] ?? (isMedicine ? '未命名药品' : '未命名物品')}';
+    final resolvedMedicineType = medicineTypes.contains(medicineType)
+        ? medicineType
+        : 'internal';
+    final resolvedUnit = medicineUnits.contains(rawUnit) ? rawUnit : '片';
+    final rawIcon = '${data['icon_slug'] ?? data['icon'] ?? ''}'.trim();
+    final resolvedIcon = suggestItemIconValue(
+      aiSlug: rawIcon.isEmpty ? null : rawIcon,
+      name: resolvedName,
+      category: category,
+      isMedicine: isMedicine,
+      medicineType: resolvedMedicineType,
+      unit: resolvedUnit,
+    );
     return AiRecognizedItem(
-      name: '${data['name'] ?? (isMedicine ? '未命名药品' : '未命名物品')}',
+      name: resolvedName,
       isMedicine: isMedicine,
       description: '${data['description'] ?? ''}',
       barcode: '${data['barcode'] ?? ''}',
       category: category,
       expiry: '${data['expiry'] ?? ''}',
       manufacturer: '${data['manufacturer'] ?? ''}',
-      medicineType: medicineTypes.contains(medicineType)
-          ? medicineType
-          : 'internal',
+      medicineType: resolvedMedicineType,
       remainingQuantity: _asDouble(data['remaining_quantity'], fallback: 1),
-      unit: medicineUnits.contains(rawUnit) ? rawUnit : '片',
+      unit: resolvedUnit,
+      icon: resolvedIcon,
     );
   }
 

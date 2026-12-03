@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Corner scale shared by every surface, mirroring FlClash's AppCorner tokens.
 abstract final class AppCorner {
@@ -251,6 +252,7 @@ class AssetlyTheme {
         fontWeight: FontWeight.w800,
         letterSpacing: -1.6,
         color: foreground,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
       headlineLarge: TextStyle(
         fontSize: 32,
@@ -258,6 +260,7 @@ class AssetlyTheme {
         fontWeight: FontWeight.w800,
         letterSpacing: -1.2,
         color: foreground,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
       headlineMedium: TextStyle(
         fontSize: 25,
@@ -318,6 +321,21 @@ class AssetlyTheme {
         titleTextStyle: textTheme.titleLarge,
         iconTheme: IconThemeData(color: foreground, size: 21),
         toolbarHeight: 56,
+        systemOverlayStyle:
+            (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+                .copyWith(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: isDark
+                      ? Brightness.light
+                      : Brightness.dark,
+                  statusBarBrightness: isDark
+                      ? Brightness.dark
+                      : Brightness.light,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarIconBrightness: isDark
+                      ? Brightness.light
+                      : Brightness.dark,
+                ),
       ),
       cardTheme: CardThemeData(
         color: card,

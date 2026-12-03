@@ -39,33 +39,35 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('智能拍照录入')),
-    body: ListView(
-      padding: pagePadding,
-      children: [
-        SegmentedButton<EntryMode>(
-          segments: const [
-            ButtonSegment(
-              value: EntryMode.barcode,
-              icon: Icon(LucideIcons.scanLine),
-              label: Text('条码 / 药监码速扫'),
-            ),
-            ButtonSegment(
-              value: EntryMode.ai,
-              icon: Icon(LucideIcons.sparkles),
-              label: Text('多模态 AI 拍照'),
-            ),
-          ],
-          selected: {mode},
-          onSelectionChanged: (s) => setState(() => mode = s.first),
-          showSelectedIcon: false,
-        ),
-        const SizedBox(height: 16),
-        if (mode == EntryMode.barcode)
-          _barcodePane(context)
-        else
-          _aiPane(context),
-      ],
+    appBar: subPageAppBar(context, title: '智能拍照录入'),
+    body: VerticalEdgeFade(
+      child: ListView(
+        padding: pagePadding,
+        children: [
+          SegmentedButton<EntryMode>(
+            segments: const [
+              ButtonSegment(
+                value: EntryMode.barcode,
+                icon: Icon(LucideIcons.scanLine),
+                label: Text('条码 / 药监码速扫'),
+              ),
+              ButtonSegment(
+                value: EntryMode.ai,
+                icon: Icon(LucideIcons.sparkles),
+                label: Text('多模态 AI 拍照'),
+              ),
+            ],
+            selected: {mode},
+            onSelectionChanged: (s) => setState(() => mode = s.first),
+            showSelectedIcon: false,
+          ),
+          const SizedBox(height: 16),
+          if (mode == EntryMode.barcode)
+            _barcodePane(context)
+          else
+            _aiPane(context),
+        ],
+      ),
     ),
   );
 
@@ -169,7 +171,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
                   Icon(
                     LucideIcons.checkCircle,
                     size: 18,
-                    color: context.colors.accent,
+                    color: context.colors.primary,
                   ),
                   const SizedBox(width: 7),
                   Text('识别成功', style: Theme.of(context).textTheme.titleMedium),
@@ -216,7 +218,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
               child: Icon(
                 LucideIcons.sparkles,
                 size: 30,
-                color: context.colors.accent,
+                color: context.colors.primary,
               ),
             ),
             const SizedBox(height: 14),
@@ -394,7 +396,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
                 children: [
                   Icon(
                     result.isMedicine ? LucideIcons.pill : LucideIcons.package,
-                    color: context.colors.accent,
+                    color: context.colors.primary,
                   ),
                   const SizedBox(width: 10),
                   Expanded(

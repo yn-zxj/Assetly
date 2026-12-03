@@ -46,6 +46,22 @@ class ThemeScreen extends StatelessWidget {
             ),
           ],
         ),
+        SettingSection(
+          icon: LucideIcons.sparkles,
+          label: '动态效果',
+          children: [
+            SettingRow(
+              icon: LucideIcons.wand2,
+              title: '首页动态光影',
+              subtitle: '开启流光琉璃卡片光场；关闭可省电并保持静态渐变',
+              onTap: () => state.setHeroMotionEnabled(!state.heroMotionEnabled),
+              trailing: Switch(
+                value: state.heroMotionEnabled,
+                onChanged: state.setHeroMotionEnabled,
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -57,7 +73,7 @@ class _ThemePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.colors.accent;
+    final accent = context.colors.primary;
     final line = context.colors.mutedForeground.withValues(alpha: .28);
     Widget bar(double width, double height, {Color? color}) => Container(
       width: width,
@@ -332,7 +348,7 @@ class _CheckMark extends StatelessWidget {
     scale: selected ? 1 : 0,
     duration: const Duration(milliseconds: 220),
     curve: Curves.easeOutBack,
-    child: Icon(LucideIcons.check, size: 20, color: context.colors.accent),
+    child: Icon(LucideIcons.check, size: 20, color: context.colors.primary),
   );
 }
 
@@ -346,39 +362,40 @@ class _SwatchPad extends StatelessWidget {
   Widget build(BuildContext context) {
     final presets = AppController.accentPresets.values.toList();
     final isPreset = presets.any((c) => c.toARGB32() == accent.toARGB32());
+    final cells = <Widget>[
+      for (final color in presets)
+        _Swatch(
+          color: color,
+          selected: accent.toARGB32() == color.toARGB32(),
+          onTap: () => onPick(color),
+        ),
+      _AddSwatch(
+        customColor: isPreset ? null : accent,
+        onTap: () => _pickCustom(context, accent, onPick),
+      ),
+    ];
+    const columns = 4;
+    final rowCount = (cells.length / columns).ceil();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const cell = 44.0;
-          const minGap = 6.0;
-          final columns = ((constraints.maxWidth + minGap) / (cell + minGap))
-              .floor()
-              .clamp(1, 8);
-          final gap = columns > 1
-              ? ((constraints.maxWidth - columns * cell) / (columns - 1))
-                    .floorToDouble()
-              : 0.0;
-          return Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (final color in presets)
-                _Swatch(
-                  color: color,
-                  selected: accent.toARGB32() == color.toARGB32(),
-                  onTap: () => onPick(color),
-                ),
-              if (!isPreset)
-                _Swatch(
-                  color: accent,
-                  selected: true,
-                  onTap: () => _pickCustom(context, accent, onPick),
-                ),
-              _AddSwatch(onTap: () => _pickCustom(context, accent, onPick)),
-            ],
-          );
-        },
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      child: Column(
+        children: [
+          for (var row = 0; row < rowCount; row++) ...[
+            if (row > 0) const SizedBox(height: 12),
+            Row(
+              children: [
+                for (var col = 0; col < columns; col++)
+                  Expanded(
+                    child: Center(
+                      child: row * columns + col < cells.length
+                          ? cells[row * columns + col]
+                          : const SizedBox.square(dimension: 44),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -448,40 +465,66 @@ class _Swatch extends StatelessWidget {
 }
 
 class _AddSwatch extends StatelessWidget {
-  const _AddSwatch({required this.onTap});
+  const _AddSwatch({required this.onTap, this.customColor});
 
   final VoidCallback onTap;
+  final Color? customColor;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: '自选主题色',
-    child: ElasticPress(
-      maxGrowth: 6,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: 44,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: ShapeDecoration(
-                color: context.colors.muted,
-                shape: AppShape.circle,
-              ),
-              child: Icon(
-                LucideIcons.plus,
-                size: 18,
-                color: context.colors.mutedForeground,
-              ),
+  Widget build(BuildContext context) {
+    final selected = customColor != null;
+    final foreground = selected
+        ? (ThemeData.estimateBrightnessForColor(customColor!) == Brightness.dark
+              ? Colors.white
+              : Colors.black)
+        : context.colors.mutedForeground;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selected ? '自选主题色 ${AppController.accentHex(customColor!)}' : '自选主题色',
+      child: ElasticPress(
+        maxGrowth: 6,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                AnimatedOpacity(
+                  opacity: selected ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: customColor ?? context.colors.border,
+                        width: 2.5,
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: ShapeDecoration(
+                    color: customColor ?? context.colors.muted,
+                    shape: AppShape.circle,
+                  ),
+                  child: Icon(
+                    selected ? LucideIcons.slidersHorizontal : LucideIcons.plus,
+                    size: selected ? 15 : 18,
+                    color: foreground,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Future<void> _pickCustom(
