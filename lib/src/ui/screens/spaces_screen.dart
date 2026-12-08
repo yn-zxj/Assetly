@@ -110,7 +110,27 @@ class SpacesScreen extends StatelessWidget {
                                   context,
                                   _StorageStickerSheet(controller: state),
                                 ),
-                          icon: const Icon(LucideIcons.printer, size: 17),
+                          style: AppButtonStyles.compactOutlined.copyWith(
+                            backgroundColor: WidgetStatePropertyAll(
+                              context.colors.card.withValues(
+                                alpha: context.isDark ? .45 : .82,
+                              ),
+                            ),
+                            side: WidgetStateProperty.resolveWith((states) {
+                              final disabled = states.contains(
+                                WidgetState.disabled,
+                              );
+                              return BorderSide(
+                                color: context.colors.primary.withValues(
+                                  alpha: disabled
+                                      ? (context.isDark ? .30 : .28)
+                                      : (context.isDark ? .55 : .45),
+                                ),
+                                width: 1.2,
+                              );
+                            }),
+                          ),
+                          icon: const Icon(LucideIcons.printer, size: 15),
                           label: const Text('生成贴纸'),
                         ),
                       ),
@@ -320,6 +340,7 @@ class SpacesScreen extends StatelessWidget {
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext),
+              style: AppButtonStyles.dialogFilled,
               child: const Text('知道了'),
             ),
           ],
@@ -341,6 +362,7 @@ class SpacesScreen extends StatelessWidget {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
+                style: AppButtonStyles.dialogFilled,
                 child: const Text('删除'),
               ),
             ],

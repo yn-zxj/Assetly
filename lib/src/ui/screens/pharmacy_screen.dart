@@ -253,14 +253,8 @@ class _ScheduleCard extends StatelessWidget {
                       showTopNotice(context, '${medicine.name} 已完成今日打卡');
                     }
                   },
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(48, 35),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            child: Text(
-              done ? '已打卡' : '打卡',
-              style: const TextStyle(fontSize: 11),
-            ),
+            style: AppButtonStyles.compactFilled,
+            child: Text(done ? '已打卡' : '打卡'),
           ),
         ],
       ),

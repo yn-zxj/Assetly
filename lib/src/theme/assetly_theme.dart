@@ -300,7 +300,7 @@ class AssetlyTheme {
 
     const pill = WidgetStatePropertyAll<OutlinedBorder>(AppShape.pill);
     const buttonPadding = WidgetStatePropertyAll(
-      EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+      EdgeInsets.symmetric(horizontal: 20, vertical: 12),
     );
     const buttonText = WidgetStatePropertyAll(
       TextStyle(fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: -.1),
@@ -370,7 +370,7 @@ class AssetlyTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           shape: pill,
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 46)),
           padding: buttonPadding,
           elevation: const WidgetStatePropertyAll(0),
           textStyle: buttonText,
@@ -379,7 +379,7 @@ class AssetlyTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
           shape: pill,
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 46)),
           padding: buttonPadding,
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStatePropertyAll(scheme.primary),
@@ -390,11 +390,16 @@ class AssetlyTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
           shape: pill,
-          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 46)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           ),
-          side: WidgetStatePropertyAll(BorderSide(color: border, width: 1.2)),
+          side: WidgetStateProperty.resolveWith((states) {
+            final color = states.contains(WidgetState.disabled)
+                ? (isDark ? const Color(0xFF33333B) : const Color(0xFFD2D2DC))
+                : (isDark ? const Color(0xFF42424C) : const Color(0xFFC4C4CF));
+            return BorderSide(color: color, width: 1.2);
+          }),
           textStyle: const WidgetStatePropertyAll(
             TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
@@ -403,11 +408,14 @@ class AssetlyTheme {
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
           shape: pill,
+          minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           ),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.standard,
           textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.15),
           ),
         ),
       ),
@@ -672,4 +680,49 @@ extension ThemeX on BuildContext {
   AssetlyColors get colors => Theme.of(this).extension<AssetlyColors>()!;
   ColorScheme get scheme => Theme.of(this).colorScheme;
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
+}
+
+/// Shared compact & dialog button styles so inline text/action buttons keep a
+/// unified, balanced height across settings, lists, cards, and dialogs.
+abstract final class AppButtonStyles {
+  /// Compact pill button for list-row trailing actions (e.g. 刷新 / 授权 / 打卡).
+  /// Matches the 32dp visual height of a Material 3 Switch.
+  static final ButtonStyle compactFilled = FilledButton.styleFrom(
+    minimumSize: const Size(56, 32),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    visualDensity: VisualDensity.standard,
+    textStyle: const TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w700,
+      height: 1.1,
+    ),
+  );
+
+  /// Compact outlined pill button for secondary inline card actions.
+  static final ButtonStyle compactOutlined = OutlinedButton.styleFrom(
+    minimumSize: const Size(56, 34),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    visualDensity: VisualDensity.standard,
+    textStyle: const TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      height: 1.1,
+    ),
+  );
+
+  /// Compact primary action button inside dialogs, aligned with sibling
+  /// [TextButton]s.
+  static final ButtonStyle dialogFilled = FilledButton.styleFrom(
+    minimumSize: const Size(64, 36),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    visualDensity: VisualDensity.standard,
+    textStyle: const TextStyle(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w700,
+      height: 1.1,
+    ),
+  );
 }

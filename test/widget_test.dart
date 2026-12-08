@@ -4,7 +4,9 @@ import 'package:assetly/src/data/app_database.dart';
 import 'package:assetly/src/services/notification_service.dart';
 import 'package:assetly/src/services/update_service.dart';
 import 'package:assetly/src/state/app_controller.dart';
+import 'package:assetly/src/theme/assetly_theme.dart';
 import 'package:assetly/src/ui/screens/settings_screen.dart';
+import 'package:assetly/src/ui/screens/smart_entry_screen.dart';
 import 'package:assetly/src/ui/widgets/common.dart';
 import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry;
@@ -12,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -547,10 +550,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(promotedOpened, 1);
 
-      await tester.tap(find.text('同步到系统日历（上岛）'));
+      final refreshButton = find.ancestor(
+        of: find.text('刷新'),
+        matching: find.byType(FilledButton),
+      );
+      expect(refreshButton, findsOneWidget);
+      expect(tester.getSize(refreshButton).height, lessThanOrEqualTo(34));
+
+      expect(find.text('同步到系统日历'), findsOneWidget);
+      expect(find.textContaining('上岛'), findsNothing);
+      expect(find.textContaining('通过系统日历触发小米超级岛'), findsNothing);
+      await tester.tap(find.text('同步到系统日历'));
       await tester.pumpAndSettle();
       expect(calendarRequested, 1);
       expect(controller.calendarSyncEnabled, isTrue);
+      expect(find.textContaining('小米超级岛'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
@@ -565,4 +579,93 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets('AnimatedMoney scales down without ellipsis on narrow widths', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AssetlyTheme.light(AssetlyTheme.emerald),
+        home: Scaffold(
+          body: SizedBox(
+            width: 190,
+            child: Builder(
+              builder: (context) => AnimatedMoney(
+                value: 52387.0,
+                style: Theme.of(context).textTheme.displaySmall,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final textFinder = find.text('¥ 52,387.00');
+    expect(textFinder, findsOneWidget);
+    final textWidget = tester.widget<Text>(textFinder);
+    expect(textWidget.overflow, isNot(TextOverflow.ellipsis));
+    expect(find.byType(FittedBox), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SmartEntryScreen supports gallery barcode and AI photo picking', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(1170, 2532);
+    addTearDown(() {
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetPhysicalSize();
+    });
+    final controller = AppController(
+      TestAppDatabase(),
+      NotificationService(),
+      updateService: TestUpdateService(),
+    );
+    final pickedSources = <ImageSource>[];
+
+    await tester.pumpWidget(
+      AppScope(
+        controller: controller,
+        child: MaterialApp(
+          theme: AssetlyTheme.light(AssetlyTheme.emerald),
+          home: SmartEntryScreen(
+            initialMode: EntryMode.barcode,
+            pickImage: (source) async {
+              pickedSources.add(source);
+              return XFile('/tmp/sample_barcode.jpg');
+            },
+            analyzeBarcodeImage: (path) async {
+              expect(path, '/tmp/sample_barcode.jpg');
+              return '6901234567890';
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('从相册选择'), findsOneWidget);
+    await tester.tap(find.text('从相册选择'));
+    await tester.pumpAndSettle();
+
+    expect(pickedSources, [ImageSource.gallery]);
+    expect(find.text('识别成功'), findsOneWidget);
+    expect(find.text('条码：6901234567890'), findsOneWidget);
+    expect(find.text('继续填写物品信息'), findsOneWidget);
+    expect(find.text('重新扫码'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    // Switch to AI mode and verify gallery option is also present.
+    await tester.tap(find.text('多模态 AI 拍照'));
+    await tester.pumpAndSettle();
+    expect(find.text('拍照并智能识别'), findsOneWidget);
+    expect(find.text('从相册选择并识别'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

@@ -298,6 +298,7 @@ class MedicineDetailScreen extends StatelessWidget {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
+                style: AppButtonStyles.dialogFilled,
                 child: const Text('删除'),
               ),
             ],

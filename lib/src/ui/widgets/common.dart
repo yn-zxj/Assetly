@@ -1055,13 +1055,17 @@ class MetricCard extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 6),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: adaptedColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              softWrap: false,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: adaptedColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           if (caption != null) ...[
@@ -1640,18 +1644,40 @@ class _AnimatedMoneyState extends State<AnimatedMoney>
     super.dispose();
   }
 
+  double _measureWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final effectiveStyle = (widget.style ?? const TextStyle()).copyWith(
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, _) => Text(
-        '${widget.prefix}${NumberFormat('#,##0.00').format(_animation.value)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: effectiveStyle,
+    final effectiveStyle = DefaultTextStyle.of(context).style
+        .merge(widget.style)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final finalText =
+        '${widget.prefix}${NumberFormat('#,##0.00').format(widget.value)}';
+    final targetWidth = _measureWidth(context, finalText, effectiveStyle);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: targetWidth),
+        child: AnimatedBuilder(
+          animation: _animation,
+          builder: (context, _) => Text(
+            '${widget.prefix}${NumberFormat('#,##0.00').format(_animation.value)}',
+            maxLines: 1,
+            softWrap: false,
+            style: effectiveStyle,
+          ),
+        ),
       ),
     );
   }

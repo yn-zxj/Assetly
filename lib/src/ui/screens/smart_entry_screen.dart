@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -13,8 +14,17 @@ import 'medicine_form.dart';
 enum EntryMode { barcode, ai }
 
 class SmartEntryScreen extends StatefulWidget {
-  const SmartEntryScreen({super.key, required this.initialMode});
+  const SmartEntryScreen({
+    super.key,
+    required this.initialMode,
+    this.pickImage,
+    this.analyzeBarcodeImage,
+  });
+
   final EntryMode initialMode;
+  final Future<XFile?> Function(ImageSource source)? pickImage;
+  final Future<String?> Function(String path)? analyzeBarcodeImage;
+
   @override
   State<SmartEntryScreen> createState() => _SmartEntryScreenState();
 }
@@ -25,8 +35,12 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
   final ai = AiService();
+  final _imagePicker = ImagePicker();
   String? barcode;
-  bool busy = false;
+  bool analyzingBarcode = false;
+  ImageSource? _busyAiSource;
+
+  bool get busy => _busyAiSource != null;
   bool get cameraSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -151,7 +165,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
             SizedBox(width: 8),
             Expanded(
               child: Text(
-                'MLKit 本机识别 · 支持 EAN-13、UPC、Code-128 及药监码',
+                'MLKit 本机识别 · 支持实时扫码或从相册识别 EAN-13、UPC、Code-128 及药监码',
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
               ),
             ),
@@ -159,7 +173,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      if (barcode != null)
+      if (barcode != null) ...[
         ShadCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,6 +187,11 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
                   ),
                   const SizedBox(width: 7),
                   Text('识别成功', style: Theme.of(context).textTheme.titleMedium),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: analyzingBarcode ? null : _rescanBarcode,
+                    child: const Text('重新扫码'),
+                  ),
                 ],
               ),
               const SizedBox(height: 7),
@@ -188,15 +207,56 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
               ),
             ],
           ),
-        )
-      else
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => _manual(context),
-            icon: const Icon(LucideIcons.keyboard, size: 18),
-            label: const Text('手动输入条码'),
-          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: analyzingBarcode ? null : _pickBarcodeFromGallery,
+                icon: analyzingBarcode
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.image, size: 18),
+                label: Text(analyzingBarcode ? '识别中…' : '从相册重选'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: analyzingBarcode ? null : () => _manual(context),
+                icon: const Icon(LucideIcons.keyboard, size: 18),
+                label: const Text('手动修改'),
+              ),
+            ),
+          ],
+        ),
+      ] else
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: analyzingBarcode ? null : _pickBarcodeFromGallery,
+                icon: analyzingBarcode
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.image, size: 18),
+                label: Text(analyzingBarcode ? '识别中…' : '从相册选择'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: analyzingBarcode ? null : () => _manual(context),
+                icon: const Icon(LucideIcons.keyboard, size: 18),
+                label: const Text('手动输入'),
+              ),
+            ),
+          ],
         ),
     ],
   );
@@ -220,7 +280,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            Text('拍一张物品或包装照片', style: Theme.of(context).textTheme.titleLarge),
+            Text('拍摄或选择物品包装照片', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 6),
             Text(
               '图片最长边压缩至 768px、JPEG 质量 80%，由你配置的视觉模型提取名称、分类、条码、有效期和厂商。',
@@ -231,14 +291,38 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: busy ? null : _recognize,
-                icon: busy
+                onPressed: busy
+                    ? null
+                    : () => _recognize(ImageSource.camera),
+                icon: _busyAiSource == ImageSource.camera
                     ? const SizedBox.square(
                         dimension: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(LucideIcons.camera, size: 19),
-                label: Text(busy ? '识别中…' : '拍照并智能识别'),
+                label: Text(
+                  _busyAiSource == ImageSource.camera ? '识别中…' : '拍照并智能识别',
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => _recognize(ImageSource.gallery),
+                icon: _busyAiSource == ImageSource.gallery
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.image, size: 18),
+                label: Text(
+                  _busyAiSource == ImageSource.gallery
+                      ? '识别中…'
+                      : '从相册选择并识别',
+                ),
               ),
             ),
           ],
@@ -293,11 +377,66 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
     if (value != null && value.isNotEmpty) setState(() => barcode = value);
   }
 
-  Future<void> _recognize() async {
-    final db = AppScope.of(context).database;
-    setState(() => busy = true);
+  Future<void> _pickBarcodeFromGallery() async {
+    if (analyzingBarcode) return;
+    setState(() => analyzingBarcode = true);
     try {
-      final file = await ai.pickCompressedImage();
+      final file = widget.pickImage != null
+          ? await widget.pickImage!(ImageSource.gallery)
+          : await _imagePicker.pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final String? rawCode;
+      if (widget.analyzeBarcodeImage != null) {
+        rawCode = await widget.analyzeBarcodeImage!(file.path);
+      } else {
+        final capture = await scanner.analyzeImage(file.path);
+        rawCode = capture?.barcodes
+            .map((b) => b.rawValue?.trim() ?? '')
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+      }
+      if (!mounted) return;
+      final code = rawCode?.trim() ?? '';
+      if (code.isEmpty) {
+        showTopNotice(context, '未在所选图片中识别到条码，请换一张清晰照片或手动输入');
+        return;
+      }
+      if (cameraSupported) {
+        try {
+          await scanner.stop();
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() => barcode = code);
+      showTopNotice(context, '已从相册识别条码');
+    } on UnsupportedError {
+      if (mounted) {
+        showTopNotice(context, '当前平台暂不支持从相册解析条码，请手动输入');
+      }
+    } catch (e) {
+      if (mounted) {
+        showTopNotice(context, '相册条码识别失败：$e');
+      }
+    } finally {
+      if (mounted) setState(() => analyzingBarcode = false);
+    }
+  }
+
+  Future<void> _rescanBarcode() async {
+    setState(() => barcode = null);
+    if (cameraSupported) {
+      try {
+        await scanner.start();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _recognize(ImageSource source) async {
+    final db = AppScope.of(context).database;
+    setState(() => _busyAiSource = source);
+    try {
+      final file = widget.pickImage != null
+          ? await widget.pickImage!(source)
+          : await ai.pickCompressedImage(source: source);
       if (file == null) return;
       final separate = await db.getSetting('ai_model_mode') == 'separate';
       final endpoint = separate
@@ -347,7 +486,7 @@ class _SmartEntryScreenState extends State<SmartEntryScreen> {
         showTopNotice(context, '$e');
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => _busyAiSource = null);
     }
   }
 

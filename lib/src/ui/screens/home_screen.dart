@@ -468,9 +468,11 @@ class _AssetHeroState extends State<_AssetHero> {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      _HeroStat(
-                        label: '日均消耗',
-                        value: '¥${widget.dailyCost.toStringAsFixed(1)} / 天',
+                      Flexible(
+                        child: _HeroStat(
+                          label: '日均消耗',
+                          value: '¥${widget.dailyCost.toStringAsFixed(1)} / 天',
+                        ),
                       ),
                       Container(
                         width: 1,
@@ -478,11 +480,13 @@ class _AssetHeroState extends State<_AssetHero> {
                         margin: const EdgeInsets.symmetric(horizontal: 14),
                         color: context.colors.border.withValues(alpha: .8),
                       ),
-                      _HeroStat(
-                        label: '本月新增',
-                        value: widget.currentMonthCount == 0
-                            ? '¥0 · 0 件'
-                            : '${formatCompactYuan(widget.currentMonthAmount)} · ${widget.currentMonthCount} 件',
+                      Flexible(
+                        child: _HeroStat(
+                          label: '本月新增',
+                          value: widget.currentMonthCount == 0
+                              ? '¥0 · 0 件'
+                              : '${formatCompactYuan(widget.currentMonthAmount)} · ${widget.currentMonthCount} 件',
+                        ),
                       ),
                     ],
                   ),
@@ -694,9 +698,15 @@ class _HeroStat extends StatelessWidget {
     children: [
       Text(label, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 3),
-      Text(
-        value,
-        style: Theme.of(context).textTheme.labelLarge?.merge(_tabularStyle),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          value,
+          maxLines: 1,
+          softWrap: false,
+          style: Theme.of(context).textTheme.labelLarge?.merge(_tabularStyle),
+        ),
       ),
     ],
   );
@@ -1068,7 +1078,9 @@ class _CheckButton extends StatelessWidget {
             ? const Duration(milliseconds: 260)
             : Duration.zero,
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        constraints: const BoxConstraints(minWidth: 56, minHeight: 32),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: ShapeDecoration(
           color: done ? context.colors.muted : context.colors.primary,
           shape: AppShape.pill,
@@ -1087,7 +1099,8 @@ class _CheckButton extends StatelessWidget {
             Text(
               done ? '已打卡' : '打卡',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12.5,
+                height: 1.1,
                 fontWeight: FontWeight.w700,
                 color: done
                     ? context.colors.mutedForeground
@@ -1164,11 +1177,6 @@ class _AnalyticsCard extends StatelessWidget {
               TextButton(
                 onPressed: () =>
                     _showFullAnalytics(context, items, categoriesMeta),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1186,11 +1194,19 @@ class _AnalyticsCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '¥ ${NumberFormat('#,##0.00').format(currentMonth?.amount ?? 0)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.headlineMedium?.merge(_tabularStyle),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '¥ ${NumberFormat('#,##0.00').format(currentMonth?.amount ?? 0)}',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.headlineMedium?.merge(_tabularStyle),
+                  ),
+                ),
               ),
               const SizedBox(width: 7),
               Padding(
@@ -1658,11 +1674,6 @@ class _MonthlyHistorySectionState extends State<_MonthlyHistorySection> {
               ? TextButton(
                   onPressed: () =>
                       setState(() => _showAllMonths = !_showAllMonths),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 36),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
                   child: Text(_showAllMonths ? '折叠空月' : '展开全部'),
                 )
               : null,

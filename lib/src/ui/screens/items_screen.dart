@@ -207,10 +207,6 @@ class _ItemsScreenState extends State<ItemsScreen> {
                           statusFilter = 'all';
                           sortBy = _ItemSort.recent;
                         }),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                        ),
                         child: const Text('重置'),
                       ),
                     ],

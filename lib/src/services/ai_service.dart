@@ -30,8 +30,10 @@ class AiRecognizedItem {
 class AiService {
   final secure = const FlutterSecureStorage();
 
-  Future<XFile?> pickCompressedImage() => ImagePicker().pickImage(
-    source: ImageSource.camera,
+  Future<XFile?> pickCompressedImage({
+    ImageSource source = ImageSource.camera,
+  }) => ImagePicker().pickImage(
+    source: source,
     maxWidth: 768,
     maxHeight: 768,
     imageQuality: 80,

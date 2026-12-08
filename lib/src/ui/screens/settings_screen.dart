@@ -365,7 +365,7 @@ class _ReminderSettingsSectionState extends State<_ReminderSettingsSection> {
       showTopNotice(
         context,
         synced > 0
-            ? '已同步 $synced 条服药日程到系统日历，支持超级岛 / 流体云 / 原子岛'
+            ? '已同步 $synced 条服药日程到系统日历'
             : '已开启系统日历同步，新增或开启服药提醒时将自动同步',
       );
     } else {
@@ -419,14 +419,8 @@ class _ReminderSettingsSectionState extends State<_ReminderSettingsSection> {
           subtitle: _permissionSubtitle(state),
           trailing: FilledButton(
             onPressed: _authorizeReminders,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(56, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-            child: Text(
-              _isAndroid && _diagnostics.fullyReady ? '刷新' : '授权',
-              style: const TextStyle(fontSize: 12),
-            ),
+            style: AppButtonStyles.compactFilled,
+            child: Text(_isAndroid && _diagnostics.fullyReady ? '刷新' : '授权'),
           ),
         ),
         if (_isAndroid)
@@ -458,10 +452,12 @@ class _ReminderSettingsSectionState extends State<_ReminderSettingsSection> {
         if (_isAndroid)
           SettingRow(
             icon: LucideIcons.calendarClock,
-            title: '同步到系统日历（上岛）',
-            subtitle: widget.calendarSyncEnabled
-                ? '已同步 ${_diagnostics.calendarSyncedCount} 条日程 · 支持小米超级岛 / 流体云 / 原子岛'
-                : '通过系统日历触发小米超级岛、OPPO 流体云与 vivo 原子岛',
+            title: '同步到系统日历',
+            subtitle:
+                widget.calendarSyncEnabled &&
+                    _diagnostics.calendarSyncedCount > 0
+                ? '已同步 ${_diagnostics.calendarSyncedCount} 条服药日程'
+                : null,
             onTap: () => _toggleCalendarSync(!widget.calendarSyncEnabled),
             trailing: Switch(
               value: widget.calendarSyncEnabled,

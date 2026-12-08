@@ -288,13 +288,6 @@ class _AboutScreenState extends State<AboutScreen> {
               onPressed: () => _copyLogs(context, logs),
               icon: const Icon(LucideIcons.copy, size: 14),
               label: const Text('复制'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-              ),
             ),
           ),
           ShadCard(

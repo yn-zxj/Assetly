@@ -240,6 +240,7 @@ class ItemDetailScreen extends StatelessWidget {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
+                style: AppButtonStyles.dialogFilled,
                 child: const Text('删除'),
               ),
             ],

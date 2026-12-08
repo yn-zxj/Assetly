@@ -104,7 +104,8 @@ Future<void> showAppUpdateDialog(
                 }
               }
             },
-            icon: const Icon(LucideIcons.download, size: 18),
+            style: AppButtonStyles.dialogFilled,
+            icon: const Icon(LucideIcons.download, size: 16),
             label: const Text('下载更新'),
           ),
         ],

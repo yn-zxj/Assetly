@@ -179,7 +179,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
           child: FilledButton.icon(
             onPressed: _save,
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
+              minimumSize: const Size.fromHeight(46),
             ),
             icon: const Icon(LucideIcons.save, size: 18),
             label: const Text('保存模型配置'),

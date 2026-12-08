@@ -113,6 +113,7 @@ class _WebDavScreenState extends State<WebDavScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
+            style: AppButtonStyles.dialogFilled,
             child: const Text('继续恢复'),
           ),
         ],
@@ -236,9 +237,6 @@ class _WebDavScreenState extends State<WebDavScreen> {
             Expanded(
               child: OutlinedButton(
                 onPressed: _busy ? null : _test,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                ),
                 child: Text(_busy ? '正在测试…' : '测试连接'),
               ),
             ),
@@ -246,9 +244,6 @@ class _WebDavScreenState extends State<WebDavScreen> {
             Expanded(
               child: FilledButton(
                 onPressed: _busy ? null : _save,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                ),
                 child: const Text('保存'),
               ),
             ),
