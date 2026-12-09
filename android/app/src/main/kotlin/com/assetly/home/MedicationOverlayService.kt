@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -18,11 +19,13 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -94,6 +97,7 @@ class MedicationOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var windowManager: WindowManager? = null
     private var overlayRoot: View? = null
+    private var overlayLayoutParams: WindowManager.LayoutParams? = null
     private var countdownBarView: CountdownBarView? = null
     private var countdownAnimator: ValueAnimator? = null
     private var isDismissing = false
@@ -151,11 +155,32 @@ class MedicationOverlayService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val view = overlayRoot ?: return
+        val params = overlayLayoutParams ?: return
+        if (isDismissing) return
+        val metrics = computeOverlayMetrics()
+        params.width = metrics.windowWidthPx
+        params.y = metrics.topMarginPx
+        try {
+            windowManager?.updateViewLayout(view, params)
+        } catch (_: Exception) {
+            // View detached concurrently.
+        }
+    }
+
     override fun onDestroy() {
         cancelAutoDismissCountdown()
         removeOverlayView()
         super.onDestroy()
     }
+
+    private data class OverlayMetrics(
+        val windowWidthPx: Int,
+        val topMarginPx: Int,
+        val compact: Boolean,
+    )
 
     private fun presentCard(
         notificationId: Int,
@@ -169,6 +194,7 @@ class MedicationOverlayService : Service() {
         removeOverlayView()
         isDismissing = false
 
+        val metrics = computeOverlayMetrics()
         val cardView = buildCardView(
             notificationId = notificationId,
             medicineId = medicineId,
@@ -176,6 +202,7 @@ class MedicationOverlayService : Service() {
             body = body,
             slotTime = slotTime,
             isTest = isTest,
+            compact = metrics.compact,
         )
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -185,9 +212,8 @@ class MedicationOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        val statusBarHeight = statusBarHeightPx()
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            metrics.windowWidthPx,
             WindowManager.LayoutParams.WRAP_CONTENT,
             windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -196,12 +222,17 @@ class MedicationOverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = statusBarHeight + dp(8)
+            y = metrics.topMarginPx
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         try {
             windowManager?.addView(cardView, params)
             overlayRoot = cardView
+            overlayLayoutParams = params
             cardView.alpha = 0f
             cardView.translationY = -dp(28).toFloat()
             cardView.animate()
@@ -218,6 +249,61 @@ class MedicationOverlayService : Service() {
         } catch (_: Exception) {
             stopSelf()
         }
+    }
+
+    private fun computeOverlayMetrics(): OverlayMetrics {
+        val (screenWidthPx, screenHeightPx) = currentDisplaySizePx()
+        val isLandscape = screenWidthPx > screenHeightPx
+        // Keep landscape cards compact and centered so side controls (e.g. games) remain clear
+        // and touches outside the card pass straight through to the foreground app.
+        val windowWidthPx = if (isLandscape) {
+            val horizontalAllowance = (screenWidthPx - dp(32)).coerceAtLeast(dp(280))
+            minOf(horizontalAllowance, dp(404))
+        } else {
+            minOf(screenWidthPx, dp(436))
+        }
+        val visibleStatusTop = visibleStatusBarTopPx()
+        val topMarginPx = if (isLandscape) {
+            if (visibleStatusTop > 0) minOf(visibleStatusTop, dp(36)) + dp(6) else dp(10)
+        } else {
+            maxOf(visibleStatusTop, statusBarHeightPx()) + dp(8)
+        }
+        return OverlayMetrics(
+            windowWidthPx = windowWidthPx,
+            topMarginPx = topMarginPx,
+            compact = isLandscape,
+        )
+    }
+
+    private fun currentDisplaySizePx(): Pair<Int, Int> {
+        val wm = windowManager
+        if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.currentWindowMetrics.bounds
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        }
+        if (wm != null) {
+            val dm = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay?.getRealMetrics(dm)
+            if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                return dm.widthPixels to dm.heightPixels
+            }
+        }
+        val fallback = resources.displayMetrics
+        return fallback.widthPixels to fallback.heightPixels
+    }
+
+    private fun visibleStatusBarTopPx(): Int {
+        val wm = windowManager ?: return 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val insets = wm.currentWindowMetrics.windowInsets
+            val statusTop = insets.getInsets(WindowInsets.Type.statusBars()).top
+            val cutoutTop = insets.displayCutout?.safeInsetTop ?: 0
+            return maxOf(statusTop, cutoutTop)
+        }
+        return 0
     }
 
     private fun startAutoDismissCountdown() {
@@ -248,16 +334,20 @@ class MedicationOverlayService : Service() {
         body: String,
         slotTime: String,
         isTest: Boolean,
+        compact: Boolean,
     ): View {
+        val horizontalOuterPad = dp(if (compact) 12 else 14)
         val outer = FrameLayout(this).apply {
-            setPadding(dp(14), 0, dp(14), dp(8))
+            setPadding(horizontalOuterPad, 0, horizontalOuterPad, dp(8))
+            clipChildren = false
+            clipToPadding = false
         }
 
         val cardShell = FrameLayout(this).apply {
-            elevation = dp(14).toFloat()
+            elevation = dp(if (compact) 12 else 14).toFloat()
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FF0B0B0E"))
-                cornerRadius = dp(26).toFloat()
+                cornerRadius = dp(if (compact) 20 else 26).toFloat()
                 setStroke(dp(1), Color.parseColor("#26FFFFFF"))
             }
             outlineProvider = ViewOutlineProvider.BACKGROUND
@@ -266,7 +356,11 @@ class MedicationOverlayService : Service() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(16), dp(12))
+            if (compact) {
+                setPadding(dp(14), dp(11), dp(12), dp(8))
+            } else {
+                setPadding(dp(18), dp(16), dp(16), dp(12))
+            }
         }
 
         // Top row: medicine title + dosage summary + icon badge
@@ -283,7 +377,7 @@ class MedicationOverlayService : Service() {
         val titleText = TextView(this).apply {
             text = medicineName
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 15.5f else 18f)
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -294,27 +388,28 @@ class MedicationOverlayService : Service() {
             val bodyText = TextView(this).apply {
                 text = body
                 setTextColor(Color.parseColor("#A6FFFFFF"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11.5f else 12.5f)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(3), 0, 0)
+                setPadding(0, dp(if (compact) 2 else 3), 0, 0)
             }
             titleCol.addView(bodyText)
         }
 
+        val iconBoxSize = dp(if (compact) 34 else 42)
         val iconBox = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
-                marginStart = dp(12)
+            layoutParams = LinearLayout.LayoutParams(iconBoxSize, iconBoxSize).apply {
+                marginStart = dp(if (compact) 10 else 12)
             }
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1AFFFFFF"))
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(if (compact) 10 else 12).toFloat()
             }
         }
         val iconView = ImageView(this).apply {
             setImageResource(R.drawable.ic_stat_medication)
             setColorFilter(Color.parseColor("#FF10B981"))
-            val iconSize = dp(22)
+            val iconSize = dp(if (compact) 18 else 22)
             layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
         }
         iconBox.addView(iconView)
@@ -324,13 +419,14 @@ class MedicationOverlayService : Service() {
         card.addView(headerRow)
 
         // Hairline divider
+        val dividerMargin = dp(if (compact) 8 else 12)
         val divider = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 maxOf(1, dp(1) / 2),
             ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(12)
+                topMargin = dividerMargin
+                bottomMargin = dividerMargin
             }
             setBackgroundColor(Color.parseColor("#22FFFFFF"))
         }
@@ -350,7 +446,7 @@ class MedicationOverlayService : Service() {
             TextView(this).apply {
                 text = if (isTest) "测试提醒" else "时间"
                 setTextColor(Color.parseColor("#FF60A5FA"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11f else 12f)
                 setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             },
         )
@@ -358,7 +454,7 @@ class MedicationOverlayService : Service() {
             TextView(this).apply {
                 text = slotTime.ifBlank { "现在" }
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 17.5f else 21f)
                 setTypeface(Typeface.DEFAULT, Typeface.BOLD)
                 fontFeatureSettings = "tnum"
             },
@@ -369,6 +465,7 @@ class MedicationOverlayService : Service() {
             label = "稍后提醒",
             backgroundHex = "#26FFFFFF",
             textColor = Color.WHITE,
+            compact = compact,
         ) {
             if (notificationId != -1) {
                 MedicationReminderEngine.cancelNotification(applicationContext, notificationId)
@@ -416,6 +513,7 @@ class MedicationOverlayService : Service() {
             label = if (isTest) "知道了" else "已服用",
             backgroundHex = "#FF10B981",
             textColor = Color.WHITE,
+            compact = compact,
         ) {
             if (notificationId != -1) {
                 MedicationReminderEngine.cancelNotification(applicationContext, notificationId)
@@ -425,7 +523,7 @@ class MedicationOverlayService : Service() {
             }
             dismissAndStop(animated = true)
         }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(if (compact) 6 else 8)
         }
         footerRow.addView(takeButton)
         card.addView(footerRow)
@@ -436,13 +534,17 @@ class MedicationOverlayService : Service() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                topMargin = dp(8)
+                topMargin = dp(if (compact) 5 else 8)
             }
-            setPadding(dp(24), dp(4), dp(24), dp(2))
+            setPadding(dp(24), dp(if (compact) 3 else 4), dp(24), dp(2))
             setOnClickListener { dismissAndStop(animated = true) }
         }
         val handleBar = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(38), dp(4), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(
+                dp(if (compact) 32 else 38),
+                dp(if (compact) 3 else 4),
+                Gravity.CENTER,
+            )
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#4DFFFFFF"))
                 cornerRadius = dp(99).toFloat()
@@ -522,15 +624,18 @@ class MedicationOverlayService : Service() {
         label: String,
         backgroundHex: String,
         textColor: Int,
+        compact: Boolean,
         onClick: () -> Unit,
     ): TextView = TextView(this).apply {
         text = label
         setTextColor(textColor)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 12.5f else 13.5f)
         setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         gravity = Gravity.CENTER
-        minHeight = dp(44)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
+        minHeight = dp(if (compact) 36 else 44)
+        val hPad = dp(if (compact) 12 else 14)
+        val vPad = dp(if (compact) 6 else 8)
+        setPadding(hPad, vPad, hPad, vPad)
         background = GradientDrawable().apply {
             setColor(Color.parseColor(backgroundHex))
             cornerRadius = dp(999).toFloat()
@@ -575,6 +680,7 @@ class MedicationOverlayService : Service() {
 
     private fun removeOverlayView() {
         countdownBarView = null
+        overlayLayoutParams = null
         val view = overlayRoot ?: return
         overlayRoot = null
         try {

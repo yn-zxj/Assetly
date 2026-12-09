@@ -668,4 +668,64 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'landscape side dock keeps all labels visible without clipping and scrolls on ultra-short screens',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+      tester.view.padding = const FakeViewPadding(top: 28 * 3, bottom: 16 * 3);
+      tester.view.viewPadding = const FakeViewPadding(
+        top: 28 * 3,
+        bottom: 16 * 3,
+      );
+      addTearDown(() {
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetPhysicalSize();
+        tester.view.resetPadding();
+        tester.view.resetViewPadding();
+      });
+
+      final controller =
+          AppController(
+              TestAppDatabase(),
+              NotificationService(),
+              updateService: TestUpdateService(),
+            )
+            ..appVersion = '1.6.2'
+            ..loading = false;
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(AssetlyApp(controller: controller));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      for (final label in ['首页', '物品', '药箱', '空间', '设置']) {
+        final labelFinder = find.text(label);
+        expect(labelFinder, findsWidgets);
+        final rect = tester.getRect(labelFinder.first);
+        expect(rect.top, greaterThanOrEqualTo(28));
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(390 - 16),
+          reason: '$label label should not be clipped by bottom edge',
+        );
+      }
+
+      await tester.tap(find.text('设置').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Even on an ultra-short split-screen landscape viewport, side dock must not overflow.
+      tester.view.physicalSize = const Size(844 * 3, 240 * 3);
+      tester.view.padding = const FakeViewPadding(top: 24 * 3, bottom: 0);
+      tester.view.viewPadding = const FakeViewPadding(top: 24 * 3, bottom: 0);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

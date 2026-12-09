@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -278,31 +279,156 @@ class _SideDock extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-    child: DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.colors.card,
-        shape: AppShape.all(AppCorner.xl, border: context.colors.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-        child: NavigationRail(
-          selectedIndex: index,
-          onDestinationSelected: onSelect,
-          labelType: NavigationRailLabelType.all,
-          minWidth: 78,
-          groupAlignment: -1,
-          destinations: [
-            for (final item in _dockItems)
-              NavigationRailDestination(
-                icon: Icon(item.icon),
-                selectedIcon: Icon(item.icon),
-                label: Text(item.label),
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : MediaQuery.sizeOf(context).height;
+        final compact = maxHeight < 440;
+        final outerTop = compact ? 8.0 : 12.0;
+        final outerBottom = math.max(
+          compact ? 8.0 : 12.0,
+          bottomInset + (compact ? 4.0 : 8.0),
+        );
+        final innerVertical = compact ? 6.0 : 14.0;
+        final railWidth = compact ? 70.0 : 78.0;
+        final contentMinHeight = math.max(
+          0.0,
+          maxHeight - outerTop - outerBottom - innerVertical * 2,
+        );
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(12, outerTop, 4, outerBottom),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: context.colors.card,
+              shape: AppShape.all(AppCorner.xl, border: context.colors.border),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppCorner.xl),
+              child: SizedBox(
+                width: railWidth,
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  padding: EdgeInsets.symmetric(
+                    vertical: innerVertical,
+                    horizontal: 4,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: contentMinHeight),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: compact
+                          ? MainAxisAlignment.spaceEvenly
+                          : MainAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < _dockItems.length; i++) ...[
+                          if (!compact && i > 0) const SizedBox(height: 8),
+                          _SideDockButton(
+                            item: _dockItems[i],
+                            selected: i == index,
+                            compact: compact,
+                            onTap: () => onSelect(i),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ),
-          ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SideDockButton extends StatelessWidget {
+  const _SideDockButton({
+    required this.item,
+    required this.selected,
+    required this.compact,
+    required this.onTap,
+  });
+
+  final _DockItem item;
+  final bool selected;
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor = selected
+        ? context.colors.onContainer
+        : context.colors.mutedForeground;
+    final labelColor = selected
+        ? context.scheme.onSurface
+        : context.colors.mutedForeground;
+
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: item.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: ElasticPress(
+          maxGrowth: 5,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: SizedBox(
+              width: double.infinity,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: compact ? 3 : 4,
+                  horizontal: 2,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      width: compact ? 50 : 56,
+                      height: compact ? 28 : 32,
+                      decoration: ShapeDecoration(
+                        color: selected
+                            ? context.colors.container
+                            : Colors.transparent,
+                        shape: AppShape.pill,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        item.icon,
+                        size: compact ? 19 : 22,
+                        color: iconColor,
+                      ),
+                    ),
+                    SizedBox(height: compact ? 2 : 4),
+                    Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: compact ? 11 : 11.5,
+                        height: 1.15,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: labelColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
