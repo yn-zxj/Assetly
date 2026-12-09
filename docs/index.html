@@ -4,372 +4,675 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>物语 Assetly · 本地优先的家庭资产与药箱管理</title>
-<meta name="description" content="物语（Assetly）是一款本地优先的 Flutter 应用：管理家庭物品、收纳空间与家庭药箱，支持扫码录入、AI 识别、用药提醒与 WebDAV 备份，数据只存在你自己的手机里。">
-<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
+<meta name="description" content="物语（Assetly）是一款本地优先的 Flutter 应用：管理家庭物品、月度统计、收纳空间与家庭药箱，内置 199 枚自研 3D 图标、Impeller 丝绸光场与真实全局悬浮服药提醒卡片。">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
-<meta property="og:title" content="物语 Assetly · 本地优先的家庭资产与药箱管理">
-<meta property="og:description" content="管理家庭物品、收纳空间与家庭药箱。数据只存在你自己的手机里。">
-<meta property="og:image" content="screenshots/01_home.webp">
+<meta property="og:title" content="物语 Assetly · 一气呵成，秩序入微">
+<meta property="og:description" content="199 枚自研 3D 图标、Impeller 丝绸光场、完整月度统计与全局悬浮服药提醒，数据仅存你自己的手机里。">
+<meta property="og:image" content="screenshots/light/01_home.webp">
 <link rel="icon" href="app-icon.png">
 <link rel="apple-touch-icon" href="app-icon.png">
-<style>
-  :root {
-    color-scheme: light;
-    --bg: #f4f6fa;
-    --bg-soft: #eef2f8;
-    --card: #ffffff;
-    --card-soft: #f6f8fc;
-    --text: #0f172a;
-    --muted: #5b6577;
-    --border: #e2e8f0;
-    --accent: #2e7cf6;
-    --accent-soft: rgba(46, 124, 246, .1);
-    --accent-ink: #ffffff;
-    --shadow: 0 24px 60px -28px rgba(15, 23, 42, .35);
-    --phone-frame: #10141c;
-    --glow-a: rgba(46, 124, 246, .22);
-    --glow-b: rgba(139, 92, 246, .18);
-  }
-  [data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #0b0f17;
-    --bg-soft: #0f1420;
-    --card: #131926;
-    --card-soft: #161d2c;
-    --text: #eef2f9;
-    --muted: #9aa6bb;
-    --border: #222b3d;
-    --accent: #6ea2ff;
-    --accent-soft: rgba(110, 162, 255, .14);
-    --accent-ink: #07101f;
-    --shadow: 0 30px 70px -30px rgba(0, 0, 0, .8);
-    --phone-frame: #05070c;
-    --glow-a: rgba(110, 162, 255, .22);
-    --glow-b: rgba(167, 139, 250, .18);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC",
-      "Microsoft YaHei", "Segoe UI", sans-serif;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: inherit; text-decoration: none; }
-  img { display: block; max-width: 100%; }
-  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
-
-  /* top bar */
-  header {
-    position: sticky; top: 0; z-index: 20;
-    backdrop-filter: saturate(180%) blur(14px);
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-  }
-  .bar { display: flex; align-items: center; gap: 12px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .01em; }
-  .brand img { width: 30px; height: 30px; border-radius: 9px; }
-  .nav { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-  .nav a { padding: 8px 12px; border-radius: 10px; font-size: 14px; color: var(--muted); }
-  .nav a:hover { color: var(--text); background: var(--card-soft); }
-  .icon-btn {
-    display: grid; place-items: center; width: 38px; height: 38px;
-    border-radius: 11px; border: 1px solid var(--border); background: var(--card);
-    color: var(--muted); cursor: pointer;
-  }
-  .icon-btn:hover { color: var(--text); }
-  @media (max-width: 720px) { .nav a.hide-sm { display: none; } }
-
-  /* hero */
-  .hero { position: relative; overflow: hidden; padding: 64px 0 40px; }
-  .hero::before {
-    content: ""; position: absolute; inset: -30% -10% auto -10%; height: 620px;
-    background: radial-gradient(50% 60% at 30% 40%, var(--glow-a), transparent 70%),
-                radial-gradient(45% 55% at 75% 30%, var(--glow-b), transparent 70%);
-    pointer-events: none;
-  }
-  .hero-grid {
-    position: relative; display: grid; grid-template-columns: 1fr 1fr;
-    gap: 48px; align-items: center;
-  }
-  .pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 6px 12px; border-radius: 999px; font-size: 13px;
-    background: var(--card); border: 1px solid var(--border); color: var(--muted);
-  }
-  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
-  h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.15; margin: 18px 0 14px; letter-spacing: -.02em; }
-  h1 .grad {
-    background: linear-gradient(100deg, var(--accent), #8b5cf6 80%);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .lede { font-size: 17px; color: var(--muted); max-width: 46ch; margin: 0 0 26px; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 9px; height: 48px; padding: 0 20px;
-    border-radius: 14px; font-weight: 600; font-size: 15px; border: 1px solid transparent;
-    transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
-  }
-  .btn:active { transform: scale(.98); }
-  .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--accent) 70%, transparent); }
-  .btn-primary:hover { box-shadow: 0 18px 34px -12px color-mix(in srgb, var(--accent) 80%, transparent); }
-  .btn-ghost { background: var(--card); border-color: var(--border); color: var(--text); }
-  .btn-ghost:hover { background: var(--card-soft); }
-  .meta { margin-top: 16px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 14px; }
-  .meta b { color: var(--text); font-weight: 600; }
-
-  .hero-phones { position: relative; display: flex; justify-content: center; align-items: flex-start; gap: 14px; }
-  .phone {
-    border-radius: 22px; overflow: hidden; background: var(--card);
-    box-shadow: 0 18px 40px -26px rgba(15, 23, 42, .35);
-  }
-  .phone img { display: block; width: 100%; }
-  .hero-phones .phone { width: 31.5%; }
-  .hero-phones .phone:nth-child(2) { margin-top: 28px; }
-  @media (max-width: 900px) {
-    .hero-grid { grid-template-columns: 1fr; gap: 36px; }
-    .hero { padding-top: 40px; }
-    .hero-phones .phone { display: none; }
-    .hero-phones .phone:nth-child(1) { display: block; width: 62%; margin-top: 0; }
-  }
-
-  section { padding: 56px 0; }
-  .section-head { max-width: 62ch; margin-bottom: 28px; }
-  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-  h2 { font-size: clamp(24px, 3vw, 32px); margin: 8px 0 8px; letter-spacing: -.01em; }
-  .section-head p { color: var(--muted); margin: 0; }
-
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
-    padding: 22px; box-shadow: 0 1px 0 rgba(15, 23, 42, .02);
-  }
-  .card .ico {
-    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
-    background: var(--accent-soft); color: var(--accent); margin-bottom: 14px;
-  }
-  .card h3 { margin: 0 0 6px; font-size: 16px; }
-  .card p { margin: 0; font-size: 14px; color: var(--muted); }
-  @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
-
-  .gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-  .shot figure { margin: 0; }
-  .shot .phone { width: 100%; }
-  .shot figcaption { margin-top: 10px; font-size: 13px; color: var(--muted); text-align: center; }
-  @media (max-width: 900px) { .gallery { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 560px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
-
-  /* download */
-  .download {
-    background: var(--card); border: 1px solid var(--border); border-radius: 26px;
-    padding: 32px; box-shadow: var(--shadow);
-  }
-  .download-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px; align-items: start; }
-  .abi-list { display: grid; gap: 8px; }
-  .abi {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border);
-    background: var(--card-soft); font-size: 14px;
-  }
-  .abi:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-  .abi small { color: var(--muted); font-size: 12px; }
-  .abi .tag {
-    font-size: 11px; padding: 2px 8px; border-radius: 999px;
-    background: var(--accent-soft); color: var(--accent); font-weight: 600;
-  }
-  ol.steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
-  ol.steps li { margin: 6px 0; }
-  @media (max-width: 900px) { .download-grid { grid-template-columns: 1fr; } }
-
-  .specs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
-  .spec { padding: 14px; border-radius: 14px; background: var(--card-soft); border: 1px solid var(--border); }
-  .spec span { display: block; font-size: 12px; color: var(--muted); }
-  .spec b { font-size: 15px; }
-  @media (max-width: 720px) { .specs { grid-template-columns: repeat(2, 1fr); } }
-
-  footer { padding: 40px 0 56px; color: var(--muted); font-size: 13px; }
-  footer .row { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
-  footer a { color: var(--text); }
-  footer a:hover { color: var(--accent); }
-</style>
+<link rel="alternate" hreflang="zh-CN" href="./?lang=zh">
+<link rel="alternate" hreflang="en" href="./?lang=en">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('assetly-site-theme');
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch (_) {}
+  })();
+</script>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <div class="wrap bar">
-    <a class="brand" href="#top"><img src="app-icon.png" alt="物语图标"> 物语 Assetly</a>
-    <nav class="nav">
-      <a href="#features">功能</a>
-      <a href="#screens" class="hide-sm">界面</a>
-      <a href="#download">下载</a>
-      <a class="hide-sm" href="https://github.com/yn-zxj/Assetly">GitHub</a>
-      <button class="icon-btn" id="themeToggle" aria-label="切换深浅色">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+
+<!-- Tier 1: Clean Global Top Bar (ColorOS 17 / HyperOS style) -->
+<header class="top-bar">
+  <div class="wrap top-bar-inner">
+    <a class="brand" href="#top">
+      <img class="brand-icon" src="app-icon.png" alt="Assetly" width="28" height="28">
+      <span>物语 <span class="brand-os-accent">Assetly</span></span>
+    </a>
+
+    <div class="top-controls">
+      <div class="seg-pill" role="group" aria-label="Language">
+        <button type="button" data-set-lang="zh" aria-pressed="true" class="is-active">中</button>
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <button type="button" class="icon-btn" id="themeToggle" data-magnetic data-i18n-aria="themeToggleLabel" aria-label="切换浅色与深色主题">
+        <svg class="ico-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg class="ico-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
         </svg>
       </button>
-    </nav>
+      <a class="top-dl-btn" href="#download" data-magnetic data-i18n="topDownload">立即下载</a>
+    </div>
   </div>
 </header>
 
-<main id="top">
-  <div class="hero">
-    <div class="wrap hero-grid">
-      <div>
-        <span class="pill"><span class="dot"></span> 最新版本 <b id="tagLabel">v1.3.8</b></span>
-        <h1>把家里的每一件东西<br><span class="grad">放进你的手机里</span></h1>
-        <p class="lede">
-          物语是一款本地优先的家庭管理应用：物品、收纳空间、家庭药箱一个都不少，
-          扫码即录、AI 识图、过期与库存提醒都在本机完成。
-        </p>
-        <div class="cta">
-          <a class="btn btn-primary" id="downloadBtn"
-             href="https://github.com/yn-zxj/Assetly/releases/latest">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"></path>
-            </svg>
-            下载 Android 安装包
-          </a>
-          <a class="btn btn-ghost" href="https://github.com/yn-zxj/Assetly">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.55v-2.1c-3.2.7-3.88-1.4-3.88-1.4-.53-1.34-1.3-1.7-1.3-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.27.73-1.56-2.55-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.25 5.69.41.36.78 1.06.78 2.14v3.18c0 .3.2.66.8.55A11.5 11.5 0 0 0 23.5 12A11.5 11.5 0 0 0 12 .5Z"></path>
-            </svg>
-            查看源码
-          </a>
-        </div>
-        <div class="meta">
-          <span>Android 7.0+</span>
-          <span>•</span>
-          <span>数据仅存本机</span>
-        </div>
-      </div>
-      <div class="hero-phones">
-        <div class="phone"><img src="screenshots/01_home.webp" alt="物语首页"></div>
-        <div class="phone"><img src="screenshots/02_items.webp" alt="物品资产库"></div>
-        <div class="phone"><img src="screenshots/06_theme.webp" alt="主题与外观"></div>
-      </div>
-    </div>
+<!-- Tier 2: Sticky Frosted-Glass Anchor Sub-Nav (ColorOS 17 Signature) -->
+<nav class="sub-nav" aria-label="Chapters">
+  <div class="wrap sub-nav-inner">
+    <a href="#highlights" class="active" data-i18n="subNavHighlights">亮点抢鲜看</a>
+    <a href="#insights" data-i18n="subNavInsights">资产与统计</a>
+    <a href="#pharmacy" data-i18n="subNavPharmacy">悬浮提醒与药箱</a>
+    <a href="#craft" data-i18n="subNavCraft">图标与智能录入</a>
+    <a href="#download" data-i18n="subNavDownload">下载安装</a>
   </div>
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+</nav>
 
-  <section id="features">
-    <div class="wrap">
-      <div class="section-head">
-        <div class="eyebrow">Features</div>
-        <h2>一个应用，管住全屋的资产</h2>
-        <p>从一件耳机到一整柜药品，物语把「买了什么、放在哪、还剩多少、什么时候过期」串成一条线。</p>
+<main id="top">
+  <!-- Section 1: Monumental Centered Studio Hero (ColorOS 17 × HyperOS 4) -->
+  <section class="hero">
+    <canvas class="silk-canvas" id="silkCanvas" aria-hidden="true"></canvas>
+
+    <div class="wrap hero-inner">
+      <h1 class="hero-wordmark" data-reveal>
+        <span data-i18n="heroWordmarkPre">物语</span>
+        <span class="hero-ver-num">Assetly</span>
+      </h1>
+      <p class="hero-tagline" data-reveal style="--reveal-delay:60ms" data-i18n="heroTagline">一气呵成，秩序入微</p>
+      <p class="hero-sub" data-reveal style="--reveal-delay:120ms" data-i18n="heroSub">
+        本地优先的家庭物品、月度统计、多级空间与健康药箱管理应用。199 枚自研 3D 图标、Impeller 丝绸光场、全局悬浮服药提醒与 AI 识图，所有数据只存在你自己的手机里。
+      </p>
+
+      <div class="hero-actions" data-reveal style="--reveal-delay:180ms">
+        <a class="btn btn-primary" id="downloadBtn" data-magnetic href="https://github.com/yn-zxj/Assetly/releases/latest">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span data-i18n="ctaDownload">下载 Android 安装包</span>
+        </a>
+        <a class="btn btn-ghost" data-magnetic href="https://github.com/yn-zxj/Assetly" target="_blank" rel="noopener">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.55v-2.1c-3.2.7-3.88-1.4-3.88-1.4-.53-1.34-1.3-1.7-1.3-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.27.73-1.56-2.55-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.25 5.69.41.36.78 1.06.78 2.14v3.18c0 .3.2.66.8.55A11.5 11.5 0 0 0 23.5 12A11.5 11.5 0 0 0 12 .5Z"></path>
+          </svg>
+          <span data-i18n="ctaSource">查看开源代码</span>
+        </a>
       </div>
-      <div class="cards">
-        <article class="card">
-          <div class="ico">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"></path><path d="m3 8 9 5 9-5M12 13v8"></path></svg>
+
+      <!-- Centered 3-Phone Studio Fan -->
+      <div class="hero-stage" id="heroStage" data-reveal style="--reveal-delay:220ms">
+        <div class="hero-fan" id="heroFan">
+          <div class="fan-phone fan-left" data-open-shot="2" title="199 3D Icons">
+            <div class="iphone18 is-compact">
+              <div class="iphone18-bezel">
+                <div class="iphone18-screen">
+                  <div class="iphone18-island"></div>
+                  <img class="shot-light" src="screenshots/light/10_icons.webp" alt="199 3D Icons Light">
+                  <img class="shot-dark" src="screenshots/dark/10_icons.webp" alt="199 3D Icons Dark">
+                  <div class="iphone18-glare"></div>
+                </div>
+              </div>
+            </div>
           </div>
-          <h3>物品与资产台账</h3>
-          <p>购入日期、价格、条码、质保与退役记录，自动算出持有天数与日均成本。</p>
-        </article>
-        <article class="card">
-          <div class="ico">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><path d="M14 17.5h7M17.5 14v7"></path></svg>
+
+          <div class="fan-phone fan-center" data-open-shot="0" title="Home Dashboard">
+            <div class="iphone18">
+              <div class="iphone18-bezel">
+                <div class="iphone18-screen">
+                  <div class="iphone18-island"></div>
+                  <img class="shot-light" src="screenshots/light/01_home.webp" alt="Assetly Home Light" fetchpriority="high">
+                  <img class="shot-dark" src="screenshots/dark/01_home.webp" alt="Assetly Home Dark" fetchpriority="high">
+                  <div class="iphone18-glare"></div>
+                </div>
+              </div>
+            </div>
           </div>
-          <h3>空间树与收纳贴纸</h3>
-          <p>多级空间索引，任意一层都能生成二维码标签，扫一下就看得到柜子里全部物品。</p>
-        </article>
-        <article class="card">
-          <div class="ico">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 20.5-7-7a5 5 0 0 1 0-7l3-3a5 5 0 0 1 7 0l7 7a5 5 0 0 1 0 7l-3 3a5 5 0 0 1-7 0Z"></path><path d="m8.5 8.5 7 7"></path></svg>
+
+          <div class="fan-phone fan-right" data-open-shot="3" title="Floating Reminder Card">
+            <div class="iphone18 is-compact">
+              <div class="iphone18-bezel">
+                <div class="iphone18-screen">
+                  <div class="iphone18-island"></div>
+                  <img class="shot-light" src="screenshots/light/11_reminder_card.webp" alt="Floating Reminder Card Light">
+                  <img class="shot-dark" src="screenshots/dark/11_reminder_card.webp" alt="Floating Reminder Card Dark">
+                  <div class="iphone18-glare"></div>
+                </div>
+              </div>
+            </div>
           </div>
-          <h3>家庭药箱</h3>
-          <p>有效期、库存与服用说明一目了然，本地通知准时提醒，打卡自动扣减库存。</p>
-        </article>
-        <article class="card">
-          <div class="ico">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><path d="M3 12h18"></path></svg>
-          </div>
-          <h3>扫码与 AI 识别</h3>
-          <p>扫条码直接带出型号，或拍一张照片交给多模态模型，自动补全表单字段。</p>
-        </article>
-        <article class="card">
-          <div class="ico">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.2 9.4 4 4 0 0 0 7 17.5"></path><path d="M12 12v7m0 0 3-3m-3 3-3-3"></path></svg>
-          </div>
-          <h3>WebDAV 云同步</h3>
-          <p>把备份推到你自己的坚果云或任意 WebDAV 空间，账号存在系统安全区，不进备份文件。</p>
-        </article>
-        <article class="card">
-          <div class="ico">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"></rect><path d="M7 21h10M8.5 9.5h.01M15.5 9.5h.01M9 13.5c1.8 1.4 4.2 1.4 6 0"></path></svg>
-          </div>
-          <h3>本地优先与离线可用</h3>
-          <p>SQLite 直接落在设备上，飞行模式也照常用；没有账号体系，也就没有服务端泄露面。</p>
-        </article>
+        </div>
+
+        <!-- Clean Light / Dark Real-Device Studio Switch -->
+        <div class="studio-theme-pill" role="group" aria-label="Preview Theme">
+          <button type="button" data-set-theme="light" class="is-active" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <span data-i18n="themeLight">浅色模式</span>
+          </button>
+          <button type="button" data-set-theme="dark" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <span data-i18n="themeDark">深色模式</span>
+          </button>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="screens">
-    <div class="wrap">
-      <div class="section-head">
-        <div class="eyebrow">Screens</div>
-        <h2>界面预览</h2>
-        <p>卡片、玻璃 Dock 与按压回弹动效参考 FlClash，物品图标采用 Microsoft Fluent Emoji 3D。</p>
+  <!-- Section 2: Sticky Horizontal Scroll Runway (#highlights) -->
+  <section id="highlights" class="highlights-runway">
+    <div class="highlights-sticky">
+      <div class="wrap carousel-header" data-reveal>
+        <div class="editorial-head">
+          <span class="eyebrow" data-i18n="hlEyebrow">亮点抢鲜看</span>
+          <h2 data-i18n="hlTitle">五大旗舰体验，眼见为实</h2>
+          <p data-i18n="hlSub">滚动鼠标滚轮即可横向浏览全部真机画面，点击任意卡片支持全帧放大与明暗实时对比。</p>
+        </div>
+        <div class="carousel-nav">
+          <button type="button" class="circle-arrow" id="peekPrev" aria-label="Previous slide">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+          </button>
+          <button type="button" class="circle-arrow" id="peekNext" aria-label="Next slide">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+        </div>
       </div>
-      <div class="gallery">
-        <div class="shot"><figure><div class="phone"><img src="screenshots/01_home.webp" alt="首页" loading="lazy"></div><figcaption>首页仪表盘</figcaption></figure></div>
-        <div class="shot"><figure><div class="phone"><img src="screenshots/02_items.webp" alt="物品资产库" loading="lazy"></div><figcaption>物品与筛选</figcaption></figure></div>
-        <div class="shot"><figure><div class="phone"><img src="screenshots/03_detail.webp" alt="物品详情" loading="lazy"></div><figcaption>日均成本透视</figcaption></figure></div>
-        <div class="shot"><figure><div class="phone"><img src="screenshots/04_spaces.webp" alt="收纳空间" loading="lazy"></div><figcaption>空间与收纳</figcaption></figure></div>
-        <div class="shot"><figure><div class="phone"><img src="screenshots/06_theme.webp" alt="主题与外观" loading="lazy"></div><figcaption>主题与色彩</figcaption></figure></div>
-        <div class="shot"><figure><div class="phone"><img src="screenshots/05_settings.webp" alt="设置" loading="lazy"></div><figcaption>设置</figcaption></figure></div>
+
+      <div class="peek-viewport" id="peekViewport">
+        <div class="peek-track" id="peekTrack">
+          <article class="peek-card">
+            <div class="peek-media" data-open-shot="0">
+              <div class="peek-phone">
+                <div class="iphone18 is-compact">
+                  <div class="iphone18-bezel">
+                    <div class="iphone18-screen">
+                      <div class="iphone18-island"></div>
+                      <img class="shot-light" src="screenshots/light/01_home.webp" alt="Home Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/01_home.webp" alt="Home Dark" loading="lazy">
+                      <div class="iphone18-glare"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="peek-caption">
+              <h3 data-i18n="hl1Title">丝绸光场仪表盘</h3>
+              <p data-i18n="hl1Desc">Flutter 原生 Impeller GLSL 着色器勾勒柔和流光，首屏汇集家庭资产总值、日均消耗与分类占比彩带。</p>
+            </div>
+          </article>
+
+          <article class="peek-card">
+            <div class="peek-media" data-open-shot="1">
+              <div class="peek-phone">
+                <div class="iphone18 is-compact">
+                  <div class="iphone18-bezel">
+                    <div class="iphone18-screen">
+                      <div class="iphone18-island"></div>
+                      <img class="shot-light" src="screenshots/light/09_stats.webp" alt="Full Stats Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/09_stats.webp" alt="Full Stats Dark" loading="lazy">
+                      <div class="iphone18-glare"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="peek-caption">
+              <h3 data-i18n="hl2Title">完整数据统计页</h3>
+              <p data-i18n="hl2Desc">专属月度统计视图，清晰呈现各类资产原值占比进度条与跨年度全部月份新增明细。</p>
+            </div>
+          </article>
+
+          <article class="peek-card">
+            <div class="peek-media" data-open-shot="2">
+              <div class="peek-phone">
+                <div class="iphone18 is-compact">
+                  <div class="iphone18-bezel">
+                    <div class="iphone18-screen">
+                      <div class="iphone18-island"></div>
+                      <img class="shot-light" src="screenshots/light/10_icons.webp" alt="Icon Picker Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/10_icons.webp" alt="Icon Picker Dark" loading="lazy">
+                      <div class="iphone18-glare"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="peek-caption">
+              <h3 data-i18n="hl3Title">199 枚自研 3D 图标库</h3>
+              <p data-i18n="hl3Desc">添加物品时直达全墙 3D 实物图标选择器，覆盖数码、家电、家具与药剂，支持关键词即时检索。</p>
+            </div>
+          </article>
+
+          <article class="peek-card">
+            <div class="peek-media" data-open-shot="3">
+              <div class="peek-phone">
+                <div class="iphone18 is-compact">
+                  <div class="iphone18-bezel">
+                    <div class="iphone18-screen">
+                      <div class="iphone18-island"></div>
+                      <img class="shot-light" src="screenshots/light/11_reminder_card.webp" alt="Floating Reminder Card Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/11_reminder_card.webp" alt="Floating Reminder Card Dark" loading="lazy">
+                      <div class="iphone18-glare"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="peek-caption">
+              <h3 data-i18n="hl4Title">全局悬浮服药提醒卡片</h3>
+              <p data-i18n="hl4Desc">到点直接在桌面或其他应用顶部弹出实景提醒卡片，支持「稍后提醒」与一键「知道了」确认。</p>
+            </div>
+          </article>
+
+          <article class="peek-card">
+            <div class="peek-media" data-open-shot="4">
+              <div class="peek-phone">
+                <div class="iphone18 is-compact">
+                  <div class="iphone18-bezel">
+                    <div class="iphone18-screen">
+                      <div class="iphone18-island"></div>
+                      <img class="shot-light" src="screenshots/light/05_spaces.webp" alt="Spaces Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/05_spaces.webp" alt="Spaces Dark" loading="lazy">
+                      <div class="iphone18-glare"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="peek-caption">
+              <h3 data-i18n="hl5Title">多级空间树与二维码贴纸</h3>
+              <p data-i18n="hl5Desc">按「家 / 公司 → 房间 → 柜子」逐级管理，一键生成物理二维码收纳贴纸，扫码即看箱内全部物品。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="wrap peek-progress-wrap">
+        <div class="peek-progress-track">
+          <div class="peek-progress-fill" id="peekProgressFill"></div>
+        </div>
+        <span class="peek-progress-hint" data-i18n="hlScrollHint">继续向下滚动滚轮横向切换</span>
       </div>
     </div>
   </section>
 
-  <section id="download">
+  <!-- Section 3: ColorOS 17 Interactive Tabbed Studio Stage (#insights) -->
+  <section id="insights" class="chapter">
     <div class="wrap">
-      <div class="section-head">
-        <div class="eyebrow">Download</div>
-        <h2>下载安装 <span id="downloadVersion" style="color:var(--muted);font-weight:500"></span></h2>
-        <p>直接安装 APK，首次安装需要在系统里允许「未知来源」应用。</p>
+      <div class="editorial-head is-centered" data-reveal>
+        <span class="eyebrow" data-i18n="insEyebrow">资产洞察</span>
+        <h2 data-i18n="insTitle">每一笔投入，都算得清清楚楚</h2>
+        <p data-i18n="insSub">从全屋跨年月度统计表，到单件好物的实时日均摊薄成本，再到多维筛选资产库，帮你真正看懂每一件物品的长期价值。</p>
       </div>
-      <div class="download">
+
+      <div class="tabbed-stage" data-reveal style="--reveal-delay:100ms">
+        <div class="tabbed-stage-grid">
+          <div class="tabbed-phone-col">
+            <div class="tabbed-phone-wrap" id="stagePhone" role="button" tabindex="0" aria-label="Zoom preview">
+              <div class="iphone18">
+                <div class="iphone18-bezel">
+                  <div class="iphone18-screen">
+                    <div class="iphone18-island"></div>
+                    <div class="stage-slide is-active">
+                      <img class="shot-light" src="screenshots/light/09_stats.webp" alt="Full Stats Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/09_stats.webp" alt="Full Stats Dark" loading="lazy">
+                    </div>
+                    <div class="stage-slide">
+                      <img class="shot-light" src="screenshots/light/03_detail.webp" alt="Cost Detail Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/03_detail.webp" alt="Cost Detail Dark" loading="lazy">
+                    </div>
+                    <div class="stage-slide">
+                      <img class="shot-light" src="screenshots/light/02_items.webp" alt="Asset Vault Light" loading="lazy">
+                      <img class="shot-dark" src="screenshots/dark/02_items.webp" alt="Asset Vault Dark" loading="lazy">
+                    </div>
+                    <div class="iphone18-glare"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tabbed-copy-col">
+            <div class="tabbed-copy-panel is-active">
+              <span class="panel-badge" data-i18n="p1Badge">专属统计视图</span>
+              <h3 data-i18n="p1Title">分类占比与全周期月度明细</h3>
+              <p data-i18n="p1Desc">点击首页「近 6 个月」即可进入完整数据统计页：按购买日期精准归属月份，支持连续空白月智能折叠展开，各类别资产原值与占比一目了然。</p>
+              <div class="stage-facts">
+                <div class="stage-fact">
+                  <strong class="tnum" data-i18n="p1F1Val">全部月份</strong>
+                  <span data-i18n="p1F1Lbl">2022 至今完整时间轴</span>
+                </div>
+                <div class="stage-fact">
+                  <strong class="tnum" data-i18n="p1F2Val">等宽数字</strong>
+                  <span data-i18n="p1F2Lbl">零抖动对齐，中文紧凑单位</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tabbed-copy-panel">
+              <span class="panel-badge" data-i18n="p2Badge">日均成本引擎</span>
+              <h3 data-i18n="p2Title">持有越久，越懂它的价值</h3>
+              <p data-i18n="p2Desc">自动根据购买日期、实付金额与在役天数计算每日摊薄成本，配合 3 年参考折旧进度条、质保到期与条码记录，理性评估每一件随身好物。</p>
+              <div class="stage-facts">
+                <div class="stage-fact">
+                  <strong class="tnum" data-i18n="p2F1Val">实时摊薄</strong>
+                  <span data-i18n="p2F1Lbl">价格 ÷ 实际使用天数</span>
+                </div>
+                <div class="stage-fact">
+                  <strong class="tnum" data-i18n="p2F2Val">完整档案</strong>
+                  <span data-i18n="p2F2Lbl">质保 · 存放空间 · 条码记录</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tabbed-copy-panel">
+              <span class="panel-badge" data-i18n="p3Badge">全生命周期管理</span>
+              <h3 data-i18n="p3Title">多维检索与三态流转</h3>
+              <p data-i18n="p3Desc">支持按名称、条码、型号与空间备注全文检索；清晰区分「服役中」「闲置」与「已处置」状态，顶部汇总在役估值与日均综合消耗。</p>
+              <div class="stage-facts">
+                <div class="stage-fact">
+                  <strong class="tnum" data-i18n="p3F1Val">毫秒检索</strong>
+                  <span data-i18n="p3F1Lbl">本地 SQLite 即时过滤</span>
+                </div>
+                <div class="stage-fact">
+                  <strong class="tnum" data-i18n="p3F2Val">三态清晰</strong>
+                  <span data-i18n="p3F2Lbl">服役中 · 闲置 · 已处置</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Embedded Frosted Pill Segmented Control (ColorOS 17 Signature!) -->
+        <div class="stage-pill-tabs" id="stagePillTabs" role="tablist">
+          <button type="button" role="tab" aria-selected="true" class="is-active" data-i18n="tabStats">完整数据统计</button>
+          <button type="button" role="tab" aria-selected="false" data-i18n="tabDetail">日均成本透视</button>
+          <button type="button" role="tab" aria-selected="false" data-i18n="tabItems">物品资产库</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: HyperOS 4 High-Contrast Cinema Chapter (#pharmacy) -->
+  <section id="pharmacy" class="cinema-chapter">
+    <div class="wrap">
+      <div class="editorial-head is-centered" data-reveal>
+        <span class="eyebrow" data-i18n="phEyebrow">健康守护 · 精准提醒引擎</span>
+        <h2 data-i18n="phTitle">到点就弹卡，重要剂量不错过</h2>
+        <p data-i18n="phSub">打通 Android 精确闹钟、全局悬浮提醒卡片与 Android 16 实况状态栏胶囊——无论你正在刷桌面还是用其他应用，服药提醒都会优雅浮现。</p>
+      </div>
+
+      <div class="cinema-stage" data-reveal style="--reveal-delay:100ms">
+        <div class="cinema-phones">
+          <div class="cinema-phone-item" data-open-shot="3">
+            <div class="cinema-phone-wrap">
+              <div class="iphone18">
+                <div class="iphone18-bezel">
+                  <div class="iphone18-screen">
+                    <div class="iphone18-island"></div>
+                    <img class="shot-light" src="screenshots/light/11_reminder_card.webp" alt="Floating Reminder Card Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/11_reminder_card.webp" alt="Floating Reminder Card Dark" loading="lazy">
+                    <div class="iphone18-glare"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="cinema-phone-label">
+              <strong data-i18n="phLeftTitle">真实全局悬浮提醒卡片</strong>
+              <span data-i18n="phLeftDesc">到点顶栏自动弹出，清晰显示药品名、服用说明与时间，一键稍后提醒或确认。</span>
+            </div>
+          </div>
+
+          <div class="cinema-phone-item" data-open-shot="7">
+            <div class="cinema-phone-wrap">
+              <div class="iphone18">
+                <div class="iphone18-bezel">
+                  <div class="iphone18-screen">
+                    <div class="iphone18-island"></div>
+                    <img class="shot-light" src="screenshots/light/04_pharmacy.webp" alt="Family Pharmacy Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/04_pharmacy.webp" alt="Family Pharmacy Dark" loading="lazy">
+                    <div class="iphone18-glare"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="cinema-phone-label">
+              <strong data-i18n="phRightTitle">家庭药箱与服药进度</strong>
+              <span data-i18n="phRightDesc">今日服药进度环、临期与过期严格分色预警，打卡同步扣减库存并写入服药记录。</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ColorOS Tidal Engine Style 3-Column Monumental Metric Callouts -->
+        <div class="cinema-metrics">
+          <div>
+            <span class="cinema-metric-lbl" data-i18n="cm1Lbl">自研统一光影 3D 实物图标</span>
+            <span class="cinema-metric-val tnum" data-i18n="cm1Val">199 枚</span>
+          </div>
+          <div>
+            <span class="cinema-metric-lbl" data-i18n="cm2Lbl">Impeller 原生 GLSL 丝绸光场</span>
+            <span class="cinema-metric-val tnum" data-i18n="cm2Val">120 fps</span>
+          </div>
+          <div>
+            <span class="cinema-metric-lbl" data-i18n="cm3Lbl">数据上传至第三方云端</span>
+            <span class="cinema-metric-val tnum" data-i18n="cm3Val">0 字节</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Scroll-Driven Sticky Craft Narrative (#craft) -->
+  <section id="craft" class="chapter">
+    <div class="wrap">
+      <div class="editorial-head" data-reveal>
+        <span class="eyebrow" data-i18n="craftEyebrow">流畅美学与进阶能力</span>
+        <h2 data-i18n="craftTitle">滚动细看，每一屏都经得起放大</h2>
+        <p data-i18n="craftSub">跟随滚轮切换右侧真机画面，探索 3D 图标选择器、AI 拍照识图、明暗多主题系统与本地安全架构。</p>
+      </div>
+
+      <div class="tour-mobile-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" class="is-active" data-i18n="c1Tag">图标选择器</button>
+        <button type="button" role="tab" aria-selected="false" data-i18n="c2Tag">智能录入</button>
+        <button type="button" role="tab" aria-selected="false" data-i18n="c3Tag">主题与外观</button>
+        <button type="button" role="tab" aria-selected="false" data-i18n="c4Tag">本地与同步</button>
+      </div>
+
+      <div class="tour-layout">
+        <div class="tour-steps">
+          <article class="spotlight-card tour-step is-active" data-tour-index="0">
+            <div class="tour-step-top">
+              <span class="tour-num tnum">01</span>
+              <span class="tour-tag" data-i18n="c1Tag">图标选择器</span>
+            </div>
+            <h3 data-i18n="c1Title">添加物品时，199 枚 3D 图标一屏任选</h3>
+            <p data-i18n="c1Desc">告别系统裸 Emoji 的塑料割裂感。199 枚自研 3D 实物图标覆盖数码、家电、家居、厨具与药剂，提供「最近使用」、分类筛选与中文搜索，深色模式下自带微亮底托护边。</p>
+            <div class="mini-icon-strip" aria-hidden="true">
+              <div class="mini-icon-track">
+                <div class="mini-icon-tile"><img src="icons/camera.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/tws_earbuds.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/monitor.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/coffee_maker.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/bicycle.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/air_purifier.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/first_aid.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/classic_watch.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/drone.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/tablet.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/camera.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/tws_earbuds.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/monitor.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/coffee_maker.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/bicycle.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/air_purifier.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/first_aid.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/classic_watch.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/drone.webp" alt="" loading="lazy"></div>
+                <div class="mini-icon-tile"><img src="icons/tablet.webp" alt="" loading="lazy"></div>
+              </div>
+            </div>
+            <div class="tour-chips" data-i18n-chips="c1Chips"></div>
+          </article>
+
+          <article class="spotlight-card tour-step" data-tour-index="1">
+            <div class="tour-step-top">
+              <span class="tour-num tnum">02</span>
+              <span class="tour-tag" data-i18n="c2Tag">智能录入</span>
+            </div>
+            <h3 data-i18n="c2Title">AI 多模态拍照识图 + 相册扫码</h3>
+            <p data-i18n="c2Desc">接入任意 OpenAI 兼容视觉模型，拍照或从相册选图即可自动提取名称、分类、条码、有效期与厂商；同时支持条码与药监码极速扫描，API Key 仅存于系统安全区。</p>
+            <div class="tour-chips" data-i18n-chips="c2Chips"></div>
+          </article>
+
+          <article class="spotlight-card tour-step" data-tour-index="2">
+            <div class="tour-step-top">
+              <span class="tour-num tnum">03</span>
+              <span class="tour-tag" data-i18n="c3Tag">主题与外观</span>
+            </div>
+            <h3 data-i18n="c3Title">明暗双色、8 色主题盘与动态光影开关</h3>
+            <p data-i18n="c3Desc">顶栏实时微缩预览卡片随选随变；支持浅色、深色与跟随系统，全部主题色在暗黑模式下均经 WCAG 2.2 AA 亮度自适应校准，并可独立开关首页动态光影以省电。</p>
+            <div class="tour-chips" data-i18n-chips="c3Chips"></div>
+          </article>
+
+          <article class="spotlight-card tour-step" data-tour-index="3">
+            <div class="tour-step-top">
+              <span class="tour-num tnum">04</span>
+              <span class="tour-tag" data-i18n="c4Tag">本地与同步</span>
+            </div>
+            <h3 data-i18n="c4Title">SQLite v10 本地优先 + WebDAV 加密备份</h3>
+            <p data-i18n="c4Desc">数据默认只落在你自己的手机里，飞行模式完整可用；支持坚果云等 WebDAV 远程同步、JSON 全量导出恢复，以及双模型分离、精确闹钟与实况通知胶囊配置。</p>
+            <div class="tour-chips" data-i18n-chips="c4Chips"></div>
+          </article>
+        </div>
+
+        <div class="tour-sticky">
+          <div class="tour-phone-wrap" id="tourPhoneTrigger" role="button" tabindex="0" aria-label="Zoom preview">
+            <div class="iphone18">
+              <div class="iphone18-bezel">
+                <div class="iphone18-screen">
+                  <div class="iphone18-island"></div>
+                  <div class="tour-slide is-active">
+                    <img class="shot-light" src="screenshots/light/10_icons.webp" alt="Icon Picker Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/10_icons.webp" alt="Icon Picker Dark" loading="lazy">
+                  </div>
+                  <div class="tour-slide">
+                    <img class="shot-light" src="screenshots/light/08_ai.webp" alt="AI Entry Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/08_ai.webp" alt="AI Entry Dark" loading="lazy">
+                  </div>
+                  <div class="tour-slide">
+                    <img class="shot-light" src="screenshots/light/06_theme.webp" alt="Theme Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/06_theme.webp" alt="Theme Dark" loading="lazy">
+                  </div>
+                  <div class="tour-slide">
+                    <img class="shot-light" src="screenshots/light/07_settings.webp" alt="Settings Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/07_settings.webp" alt="Settings Dark" loading="lazy">
+                  </div>
+                  <div class="iphone18-glare"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tour-caption-bar">
+            <strong id="tourCaptionTitle">图标选择器</strong>
+            <span class="tnum" id="tourCaptionStep">01 / 04</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: ColorOS 17 Gradient-Mesh Banner & Download Matrix (#download) -->
+  <section id="download" class="chapter chapter-soft">
+    <div class="wrap">
+      <div class="mesh-banner" data-reveal>
+        <h2 class="tnum" data-i18n="bannerTitle">物语 Assetly v1.6.3</h2>
+        <p data-i18n="bannerDesc">开源免费、本地优先、零广告零追踪。现在就装进手机，开始整理你的全屋资产与家庭药箱。</p>
+        <div class="mesh-cta-row">
+          <a class="btn btn-frosted-white" id="bannerDlBtn" data-magnetic href="https://github.com/yn-zxj/Assetly/releases/latest">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span data-i18n="bannerBtnDl">下载通用安装包</span>
+          </a>
+          <a class="btn btn-frosted-glass" data-magnetic href="https://github.com/yn-zxj/Assetly/releases" target="_blank" rel="noopener" data-i18n="bannerBtnRel">全部历史版本</a>
+        </div>
+      </div>
+
+      <div class="spotlight-card download-shell" data-reveal style="--reveal-delay:100ms">
         <div class="download-grid">
           <div>
             <div class="abi-list" id="abiList">
-              <a class="abi" href="https://github.com/yn-zxj/Assetly/releases/latest">
-                <span><b>通用安装包</b> <small>universal · 不确定选哪个就用它</small></span><span class="tag">推荐</span>
+              <a class="abi-row" href="https://github.com/yn-zxj/Assetly/releases/latest">
+                <div class="abi-info">
+                  <b data-i18n="abi1Name">通用安装包</b>
+                  <small data-i18n="abi1Desc">universal · 不确定设备架构时的首选</small>
+                </div>
+                <span class="abi-badge" data-i18n="abi1Tag">推荐</span>
               </a>
-              <a class="abi" href="https://github.com/yn-zxj/Assetly/releases/latest">
-                <span><b>arm64-v8a</b> <small>2017 年后绝大多数手机</small></span><span class="tag">体积更小</span>
+              <a class="abi-row" href="https://github.com/yn-zxj/Assetly/releases/latest">
+                <div class="abi-info">
+                  <b data-i18n="abi2Name">arm64-v8a</b>
+                  <small data-i18n="abi2Desc">现代 64 位 Android 手机 · 安装包更轻巧</small>
+                </div>
+                <span class="abi-badge" data-i18n="abi2Tag">体积更小</span>
               </a>
-              <a class="abi" href="https://github.com/yn-zxj/Assetly/releases/latest">
-                <span><b>armeabi-v7a</b> <small>较旧的 32 位设备</small></span><span>→</span>
+              <a class="abi-row" href="https://github.com/yn-zxj/Assetly/releases/latest">
+                <div class="abi-info">
+                  <b data-i18n="abi3Name">armeabi-v7a</b>
+                  <small data-i18n="abi3Desc">较旧的 32 位 ARM 设备</small>
+                </div>
+                <span class="abi-arrow" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
+                </span>
               </a>
-              <a class="abi" href="https://github.com/yn-zxj/Assetly/releases/latest">
-                <span><b>x86_64</b> <small>模拟器</small></span><span>→</span>
+              <a class="abi-row" href="https://github.com/yn-zxj/Assetly/releases/latest">
+                <div class="abi-info">
+                  <b data-i18n="abi4Name">x86_64</b>
+                  <small data-i18n="abi4Desc">Android 模拟器与 x86 平板</small>
+                </div>
+                <span class="abi-arrow" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
+                </span>
               </a>
             </div>
-            <div class="specs">
-              <div class="spec"><span>版本</span><b id="specVersion">v1.3.8</b></div>
-              <div class="spec"><span>系统</span><b>Android 7.0+</b></div>
-              <div class="spec"><span>签名 SHA-256</span><b style="font-size:12px">见校验和</b></div>
+
+            <div class="spec-kv">
+              <div class="spec-box">
+                <span data-i18n="specVerLbl">当前版本</span>
+                <b class="tnum" id="specVersion">v1.6.3</b>
+              </div>
+              <div class="spec-box">
+                <span data-i18n="specSysLbl">支持系统</span>
+                <b data-i18n="specSysVal">Android 7.0+</b>
+              </div>
+              <div class="spec-box">
+                <span data-i18n="specDbLbl">存储架构</span>
+                <b class="tnum" data-i18n="specDbVal">Local SQLite v10</b>
+              </div>
             </div>
           </div>
-          <div>
-            <h3 style="margin-top:0;font-size:16px">安装步骤</h3>
-            <ol class="steps">
-              <li>点击上面的安装包下载到手机。</li>
-              <li>在文件管理里打开 APK，允许浏览器或文件管理器安装未知应用。</li>
-              <li>安装完成后直接打开，数据全部保存在本机。</li>
-              <li>旧版本可在「设置 → 检查更新」里升级，或到 Releases 页面下载。</li>
+
+          <div class="install-box">
+            <h3 data-i18n="installTitle">安装与升级指南</h3>
+            <ol class="install-steps">
+              <li data-i18n="installStep1">点击左侧适合你手机的 APK 安装包下载到本地。</li>
+              <li data-i18n="installStep2">在文件管理中打开 APK，按提示允许安装未知来源应用。</li>
+              <li data-i18n="installStep3">首次打开默认空库，数据全部安全存储在设备本机。</li>
+              <li data-i18n="installStep4">已安装旧版可在「设置 → 检查更新」里一键在线更新。</li>
             </ol>
-            <p style="font-size:13px;color:var(--muted);margin:18px 0 0">
-              每个 Release 附带 <code>SHA256SUMS.txt</code>，可用
-              <code>sha256sum Assetly-*.apk</code> 校验。
-              <a href="https://github.com/yn-zxj/Assetly/releases" style="color:var(--accent)">全部版本 →</a>
+            <p class="checksum-note">
+              <span data-i18n="checksumPre">每个 Release 均附带</span>
+              <code>SHA256SUMS.txt</code>
+              <span data-i18n="checksumMid">，可使用</span>
+              <code>sha256sum Assetly-*.apk</code>
+              <span data-i18n="checksumPost">校验安装包完整性。</span>
+              <br>
+              <a href="https://github.com/yn-zxj/Assetly/releases" target="_blank" rel="noopener" data-i18n="allReleases">查看全部版本 →</a>
             </p>
           </div>
         </div>
@@ -378,66 +681,51 @@
   </section>
 </main>
 
-<footer>
-  <div class="wrap row">
-    <span>© 2026 Assetly · MIT License</span>
-    <a href="https://github.com/yn-zxj/Assetly">源码</a>
-    <a href="https://github.com/yn-zxj/Assetly/releases">Releases</a>
-    <a href="https://github.com/yn-zxj/Assetly/blob/main/PRD.md">产品文档</a>
-    <span style="margin-left:auto">图标素材：Microsoft Fluent Emoji（MIT）· Lucide Icons</span>
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <span data-i18n="footerCopy">© 2026 Assetly · MIT License</span>
+    <div class="footer-links">
+      <a href="https://github.com/yn-zxj/Assetly" target="_blank" rel="noopener" data-i18n="footerSource">源码仓库</a>
+      <a href="https://github.com/yn-zxj/Assetly/releases" target="_blank" rel="noopener" data-i18n="footerReleases">版本发布</a>
+      <a href="https://github.com/yn-zxj/Assetly/blob/main/PRD.md" target="_blank" rel="noopener" data-i18n="footerPrd">产品文档</a>
+    </div>
+    <span class="footer-credit" data-i18n="footerCredit">Flutter · Impeller GLSL · Lucide Icons · 199 自研 3D 图标</span>
   </div>
 </footer>
 
-<script>
-  (function () {
-    var KEY = 'assetly-theme';
-    var root = document.documentElement;
-    var saved = localStorage.getItem(KEY);
-    if (saved) root.setAttribute('data-theme', saved);
-    document.getElementById('themeToggle').addEventListener('click', function () {
-      var dark = root.getAttribute('data-theme') === 'dark';
-      if (!root.hasAttribute('data-theme')) {
-        dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      }
-      var next = dark ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      localStorage.setItem(KEY, next);
-    });
-  })();
+<!-- Full-Frame 11-Screen Interactive Lightbox -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="lightbox-inner">
+    <div class="lightbox-phone">
+      <div class="iphone18">
+        <div class="iphone18-bezel">
+          <div class="iphone18-screen">
+            <div class="iphone18-island"></div>
+            <img class="shot-light" id="lbLightImg" src="screenshots/light/01_home.webp" alt="">
+            <img class="shot-dark" id="lbDarkImg" src="screenshots/dark/01_home.webp" alt="">
+            <div class="iphone18-glare"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="lightbox-bar">
+      <button type="button" id="lbPrev" data-i18n-aria="lbPrev" aria-label="上一张">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"></path></svg>
+      </button>
+      <span class="lightbox-caption tnum" id="lbCaption">首页丝绸光场仪表盘 · 1/11</span>
+      <button type="button" id="lbNext" data-i18n-aria="lbNext" aria-label="下一张">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+      </button>
+      <button type="button" id="lbTheme" data-i18n-aria="lbFlipTheme" aria-label="切换明暗">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+      </button>
+      <button type="button" id="lbClose" data-i18n-aria="lbClose" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+      </button>
+    </div>
+  </div>
+</div>
 
-  (function () {
-    var api = 'https://api.github.com/repos/yn-zxj/Assetly/releases/latest';
-    fetch(api, { headers: { Accept: 'application/vnd.github+json' } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        if (!data || !data.assets) return;
-        var tag = data.tag_name || '';
-        var assets = data.assets.filter(function (a) { return /\.apk$/i.test(a.name); });
-        var universal = assets.find(function (a) { return /universal\.apk$/i.test(a.name); });
-        if (!universal) universal = assets[0];
-        if (tag) {
-          document.getElementById('tagLabel').textContent = tag;
-          document.getElementById('specVersion').textContent = tag;
-          document.getElementById('downloadVersion').textContent = tag;
-        }
-        if (universal) {
-          document.getElementById('downloadBtn').href = universal.browser_download_url;
-          document.getElementById('downloadBtn').setAttribute('download', universal.name);
-        }
-        var abis = [
-          ['universal', /universal\.apk$/i],
-          ['arm64-v8a', /arm64-v8a\.apk$/i],
-          ['armeabi-v7a', /armeabi-v7a\.apk$/i],
-          ['x86_64', /x86_64\.apk$/i]
-        ];
-        var rows = document.querySelectorAll('#abiList .abi');
-        abis.forEach(function (pair, i) {
-          var asset = assets.find(function (a) { return pair[1].test(a.name); });
-          if (asset && rows[i]) rows[i].href = asset.browser_download_url;
-        });
-      })
-      .catch(function () { /* 离线或被限流时保留 Releases 链接 */ });
-  })();
-</script>
+<script src="app.js"></script>
 </body>
 </html>
