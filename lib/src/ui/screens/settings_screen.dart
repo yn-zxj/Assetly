@@ -19,6 +19,7 @@ import 'ai_settings_screen.dart';
 import 'category_management_screen.dart';
 import 'theme_screen.dart';
 import 'webdav_screen.dart';
+import 'wechat_push_screen.dart';
 
 /// Settings laid out like FlClash's 工具 page: quiet labels with thin line
 /// icons above white cards, one 56dp row per entry, hairlines inset to the
@@ -456,14 +457,36 @@ class _ReminderSettingsSectionState extends State<_ReminderSettingsSection> {
             subtitle:
                 widget.calendarSyncEnabled &&
                     _diagnostics.calendarSyncedCount > 0
-                ? '已同步 ${_diagnostics.calendarSyncedCount} 条服药日程'
-                : null,
+                ? '已同步 ${_diagnostics.calendarSyncedCount} 条服药日程 · 防杀后台兜底'
+                : '写入系统日历日程，国产系统杀后台也可准时响',
             onTap: () => _toggleCalendarSync(!widget.calendarSyncEnabled),
             trailing: Switch(
               value: widget.calendarSyncEnabled,
               onChanged: _togglingCalendar ? null : _toggleCalendarSync,
             ),
           ),
+        SettingRow(
+          icon: LucideIcons.messageCircle,
+          title: '微信定时推送（云端兜底）',
+          subtitle: state.cloudPushConfig.isReady
+              ? (state.lastCloudPushError != null
+                    ? '已开启 · 上次同步失败，点击查看'
+                    : '已开启 · ${state.cloudPushConfig.provider.label} · 关应用也准时推微信')
+              : '接入免费 Cloudflare Worker，彻底关闭应用也能收微信提醒',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const WechatPushScreen()),
+          ),
+          trailing: state.cloudPushConfig.isReady
+              ? AppBadge(
+                  state.lastCloudPushError != null ? '待重试' : '已开启',
+                  color: state.lastCloudPushError != null
+                      ? const Color(0xFFD97706)
+                      : const Color(0xFF10B981),
+                )
+              : null,
+          chevron: true,
+        ),
         if (_isAndroid)
           SettingRow(
             icon: LucideIcons.batteryCharging,

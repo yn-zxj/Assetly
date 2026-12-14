@@ -1,0 +1,11 @@
+name = "assetly-reminder-push"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "ASSETLY_KV"
+# 运行 `npx wrangler kv namespace create ASSETLY_KV` 后把返回的 id 填到这里
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

@@ -12,6 +12,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -134,7 +135,11 @@ object MedicationReminderEngine {
         return rescheduleStoredPlans(context)
     }
 
-    fun rescheduleStoredPlans(context: Context): SyncReport {
+    fun rescheduleStoredPlans(
+        context: Context,
+        justFiredMedicineId: String? = null,
+        justFiredSlot: String? = null,
+    ): SyncReport {
         ensureChannel(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val oldIds = prefs.getStringSet(KEY_REGISTERED_IDS, emptySet())
@@ -154,7 +159,15 @@ object MedicationReminderEngine {
         for (plan in plans) {
             if (plan.frequencyType == "as_needed") continue
             for ((index, slot) in plan.slots.take(10).withIndex()) {
-                val triggerMillis = computeNextTriggerMillis(plan, slot, now) ?: continue
+                // Guard against AlarmManager firing a few milliseconds before HH:mm:00.
+                val referenceNow = if (
+                    plan.id == justFiredMedicineId && slot == justFiredSlot
+                ) {
+                    now.plusSeconds(90)
+                } else {
+                    now
+                }
+                val triggerMillis = computeNextTriggerMillis(plan, slot, referenceNow) ?: continue
                 val notificationId = stableNotificationId(plan.id, index)
                 scheduleAlarm(
                     context = context,
@@ -265,7 +278,11 @@ object MedicationReminderEngine {
         return prefs.getStringSet(KEY_REGISTERED_IDS, emptySet())?.size ?: 0
     }
 
-    fun enqueuePendingDose(context: Context, medicineId: String) {
+    fun enqueuePendingDose(
+        context: Context,
+        medicineId: String,
+        slotTime: String = "",
+    ) {
         if (medicineId.isBlank() || medicineId == "test-reminder") return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val array = try {
@@ -276,6 +293,7 @@ object MedicationReminderEngine {
         array.put(
             JSONObject().apply {
                 put("medicineId", medicineId)
+                put("slotTime", slotTime)
                 put("takenAt", System.currentTimeMillis())
             },
         )
@@ -283,16 +301,20 @@ object MedicationReminderEngine {
         onDoseRecordedListener?.invoke(medicineId)
     }
 
-    fun consumePendingDoses(context: Context): List<String> {
+    fun consumePendingDoses(context: Context): List<Map<String, String>> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_PENDING_DOSES_JSON, null) ?: return emptyList()
         prefs.edit().remove(KEY_PENDING_DOSES_JSON).apply()
-        val result = mutableListOf<String>()
+        val result = mutableListOf<Map<String, String>>()
         try {
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
-                val id = array.optJSONObject(i)?.optString("medicineId").orEmpty()
-                if (id.isNotBlank()) result.add(id)
+                val obj = array.optJSONObject(i) ?: continue
+                val id = obj.optString("medicineId").orEmpty()
+                val slot = obj.optString("slotTime").orEmpty()
+                if (id.isNotBlank()) {
+                    result.add(mapOf("medicineId" to id, "slotTime" to slot))
+                }
             }
         } catch (_: Exception) {
             return emptyList()
@@ -334,6 +356,7 @@ object MedicationReminderEngine {
             action = ACTION_MARK_TAKEN
             putExtra(EXTRA_MEDICINE_ID, medicineId)
             putExtra(EXTRA_MEDICINE_NAME, medicineName)
+            putExtra(EXTRA_SLOT_TIME, slotTime)
             putExtra(EXTRA_NOTIFICATION_ID, notificationId)
             putExtra(EXTRA_IS_TEST, isTest)
         }
@@ -664,67 +687,89 @@ object MedicationReminderEngine {
 
 class MedicationReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            MedicationReminderEngine.ACTION_FIRE_REMINDER -> {
-                val notificationId = intent.getIntExtra(
-                    MedicationReminderEngine.EXTRA_NOTIFICATION_ID,
-                    1001,
-                )
-                val medicineId = intent.getStringExtra(
-                    MedicationReminderEngine.EXTRA_MEDICINE_ID,
-                ).orEmpty()
-                val medicineName = intent.getStringExtra(
-                    MedicationReminderEngine.EXTRA_MEDICINE_NAME,
-                ).orEmpty().ifBlank { "服药提醒" }
-                val body = intent.getStringExtra(
-                    MedicationReminderEngine.EXTRA_BODY,
-                ).orEmpty()
-                val slotTime = intent.getStringExtra(
-                    MedicationReminderEngine.EXTRA_SLOT_TIME,
-                ).orEmpty()
-                val isTest = intent.getBooleanExtra(
-                    MedicationReminderEngine.EXTRA_IS_TEST,
-                    false,
-                )
-                val isSnooze = intent.getBooleanExtra(
-                    MedicationReminderEngine.EXTRA_IS_SNOOZE,
-                    false,
-                )
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        val wakeLock = try {
+            powerManager?.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "assetly:MedicationReminderWakeLock",
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(10_000L)
+            }
+        } catch (_: SecurityException) {
+            null
+        }
+        try {
+            when (intent.action) {
+                MedicationReminderEngine.ACTION_FIRE_REMINDER -> {
+                    val notificationId = intent.getIntExtra(
+                        MedicationReminderEngine.EXTRA_NOTIFICATION_ID,
+                        1001,
+                    )
+                    val medicineId = intent.getStringExtra(
+                        MedicationReminderEngine.EXTRA_MEDICINE_ID,
+                    ).orEmpty()
+                    val medicineName = intent.getStringExtra(
+                        MedicationReminderEngine.EXTRA_MEDICINE_NAME,
+                    ).orEmpty().ifBlank { "服药提醒" }
+                    val body = intent.getStringExtra(
+                        MedicationReminderEngine.EXTRA_BODY,
+                    ).orEmpty()
+                    val slotTime = intent.getStringExtra(
+                        MedicationReminderEngine.EXTRA_SLOT_TIME,
+                    ).orEmpty()
+                    val isTest = intent.getBooleanExtra(
+                        MedicationReminderEngine.EXTRA_IS_TEST,
+                        false,
+                    )
+                    val isSnooze = intent.getBooleanExtra(
+                        MedicationReminderEngine.EXTRA_IS_SNOOZE,
+                        false,
+                    )
 
-                MedicationReminderEngine.showReminderNotification(
-                    context = context,
-                    notificationId = notificationId,
-                    medicineId = medicineId,
-                    medicineName = medicineName,
-                    body = body,
-                    slotTime = slotTime,
-                    isTest = isTest,
-                    isSnooze = isSnooze,
-                )
-                MedicationOverlayService.show(
-                    context = context,
-                    notificationId = notificationId,
-                    medicineId = medicineId,
-                    medicineName = medicineName,
-                    body = body,
-                    slotTime = slotTime,
-                    isTest = isTest,
-                )
+                    MedicationReminderEngine.showReminderNotification(
+                        context = context,
+                        notificationId = notificationId,
+                        medicineId = medicineId,
+                        medicineName = medicineName,
+                        body = body,
+                        slotTime = slotTime,
+                        isTest = isTest,
+                        isSnooze = isSnooze,
+                    )
+                    MedicationOverlayService.show(
+                        context = context,
+                        notificationId = notificationId,
+                        medicineId = medicineId,
+                        medicineName = medicineName,
+                        body = body,
+                        slotTime = slotTime,
+                        isTest = isTest,
+                    )
 
-                // Immediately arm the next recurring occurrence for regular plans.
-                if (!isTest && !isSnooze) {
+                    // Immediately arm the next recurring occurrence for regular plans.
+                    if (!isTest && !isSnooze) {
+                        MedicationReminderEngine.rescheduleStoredPlans(
+                            context = context,
+                            justFiredMedicineId = medicineId,
+                            justFiredSlot = slotTime,
+                        )
+                    }
+                }
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_MY_PACKAGE_REPLACED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+                "android.intent.action.QUICKBOOT_POWERON",
+                "com.htc.intent.action.QUICKBOOT_POWERON" -> {
                     MedicationReminderEngine.rescheduleStoredPlans(context)
                 }
             }
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED,
-            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
-            "android.intent.action.QUICKBOOT_POWERON",
-            "com.htc.intent.action.QUICKBOOT_POWERON" -> {
-                MedicationReminderEngine.rescheduleStoredPlans(context)
-            }
+        } finally {
+            try {
+                if (wakeLock?.isHeld == true) wakeLock.release()
+            } catch (_: Exception) {}
         }
     }
 }
@@ -760,7 +805,11 @@ class MedicationActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             MedicationReminderEngine.ACTION_MARK_TAKEN -> {
                 if (!isTest && medicineId.isNotBlank()) {
-                    MedicationReminderEngine.enqueuePendingDose(context, medicineId)
+                    MedicationReminderEngine.enqueuePendingDose(
+                        context = context,
+                        medicineId = medicineId,
+                        slotTime = slotTime,
+                    )
                 }
             }
             MedicationReminderEngine.ACTION_SNOOZE -> {

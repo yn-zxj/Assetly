@@ -504,7 +504,11 @@ class _MedicineFormState extends State<_MedicineForm> {
       existing: widget.medicine,
     );
     if (taking && mounted) {
-      final diagnostics = await state.notifications.getReminderDiagnostics();
+      var diagnostics = await state.notifications.getReminderDiagnostics();
+      if (!diagnostics.notificationsEnabled || !diagnostics.exactAlarmAllowed) {
+        await state.enableReminders();
+        diagnostics = await state.notifications.getReminderDiagnostics();
+      }
       if (mounted && !diagnostics.notificationsEnabled) {
         showTopNotice(context, '药品已保存，但通知权限未开启，请到「设置 → 服药提醒」授权');
       } else if (mounted && !diagnostics.exactAlarmAllowed) {

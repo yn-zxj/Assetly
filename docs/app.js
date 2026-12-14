@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assetly (物语) v1.6.3 — Flagship Launch Interactive Engine
+   Assetly (物语) v1.7.0 — Flagship Launch Interactive Engine
    - Bilingual ZH / EN i18n with URL & localStorage sync
    - Dual Light / Dark theme synced across all 11 real-device screenshot pairs
    - HyperOS / ColorOS horizontal peeking carousel controls
@@ -136,7 +136,7 @@
       c4Desc: '数据默认只落在你自己的手机里，飞行模式完整可用；支持坚果云等 WebDAV 远程同步、JSON 全量导出恢复，以及双模型分离、精确闹钟与实况通知胶囊配置。',
       c4Chips: ['SQLite v10', 'WebDAV 同步', '双模型分离', '实况状态栏胶囊'],
 
-      bannerTitle: '物语 Assetly v1.6.3',
+      bannerTitle: '物语 Assetly v1.7.0',
       bannerDesc: '开源免费、本地优先、零广告零追踪。现在就装进手机，开始整理你的全屋资产与家庭药箱。',
       bannerBtnDl: '下载通用安装包',
       bannerBtnRel: '全部历史版本',
@@ -289,7 +289,7 @@
       c4Desc: 'All data stays privately on your device and works offline. Optional WebDAV cloud backup, full JSON export/restore, dual-model AI split, and exact alarm controls.',
       c4Chips: ['SQLite v10', 'WebDAV Sync', 'Dual-Model AI', 'Live Update Pill'],
 
-      bannerTitle: 'Assetly v1.6.3',
+      bannerTitle: 'Assetly v1.7.0',
       bannerDesc: 'Free, open source, local-first, zero tracking. Install on Android and bring serene order to your home assets and pharmacy.',
       bannerBtnDl: 'Download Universal APK',
       bannerBtnRel: 'All Releases',
@@ -907,7 +907,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     11. Live GitHub Releases Hydration (Fallback: v1.6.3)
+     11. Live GitHub Releases Hydration (Fallback: v1.7.0)
      ------------------------------------------------------------------------ */
   function hydrateLatestRelease() {
     fetch('https://api.github.com/repos/yn-zxj/Assetly/releases/latest', {

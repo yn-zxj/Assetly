@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/app_database.dart';
 import '../data/models.dart';
+import '../services/cloud_push_service.dart';
+import '../services/medication_schedule.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 
@@ -12,16 +17,26 @@ class AppController extends ChangeNotifier {
     this.database,
     this.notifications, {
     UpdateService? updateService,
-  }) : updateService = updateService ?? UpdateService();
+    CloudPushService? cloudPushService,
+    FlutterSecureStorage? secureStorage,
+  }) : updateService = updateService ?? UpdateService(),
+       cloudPushService = cloudPushService ?? CloudPushService(),
+       _secureStorage = secureStorage ?? const FlutterSecureStorage();
   final AppDatabase database;
   final NotificationService notifications;
   final UpdateService updateService;
+  final CloudPushService cloudPushService;
+  final FlutterSecureStorage _secureStorage;
   List<AssetItem> items = [];
   List<Medicine> medicines = [];
   List<StorageLocation> locations = [];
   List<Category> categories = [];
   List<Category> medicineCategories = [];
   Set<String> takenMedicineIdsToday = {};
+  List<MedicationLog> todayMedicationLogs = [];
+  List<DoseSlotStatus> missedDoses = [];
+  final Set<String> _acknowledgedMissedKeys = {};
+  final Map<String, DateTime> _snoozedMissedUntil = {};
   ThemeMode themeMode = ThemeMode.system;
   Color accent = const Color(0xFF10B981);
   bool _heroMotionEnabled = true;
@@ -31,6 +46,10 @@ class AppController extends ChangeNotifier {
 
   bool get heroMotionEnabled => _heroMotionEnabled;
   ReminderSyncResult? lastReminderSync;
+  CloudPushConfig cloudPushConfig = const CloudPushConfig();
+  CloudPushSyncResult? lastCloudPushSync;
+  String? lastCloudPushError;
+  bool syncingCloudPush = false;
   String appVersion = '';
   String buildNumber = '';
   AppRelease? availableUpdate;
@@ -61,15 +80,17 @@ class AppController extends ChangeNotifier {
     _heroMotionEnabled = prefs.getBool('hero_motion_enabled') ?? true;
     calendarSyncEnabled = prefs.getBool('calendar_reminder_sync') ?? false;
     separateAiModels = await database.getSetting('ai_model_mode') == 'separate';
+    await _loadCloudPushConfig();
     notifications.setNativeCallbacks(
       onDoseRecorded: (_) => consumePendingNativeDoses(),
     );
     await consumePendingNativeDoses();
     await refresh();
     await syncAllReminders();
+    unawaited(syncCloudPush());
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({DateTime? now}) async {
     loading = true;
     notifyListeners();
     final result = await (
@@ -79,6 +100,7 @@ class AppController extends ChangeNotifier {
       database.getCategories(),
       database.getCategories(kind: CategoryKind.medicine),
       database.getTakenMedicineIdsToday(),
+      database.getTodayMedicationLogs(now: now),
     ).wait;
     items = result.$1;
     medicines = result.$2;
@@ -86,8 +108,72 @@ class AppController extends ChangeNotifier {
     categories = result.$4;
     medicineCategories = result.$5;
     takenMedicineIdsToday = result.$6;
+    todayMedicationLogs = result.$7;
+    missedDoses = computeMissedDoses(medicines, todayMedicationLogs, now: now);
     loading = false;
     notifyListeners();
+  }
+
+  /// Re-evaluates missed medication slots against current wall-clock time
+  /// (for example when returning to the app after a scheduled slot has passed).
+  void refreshMissedDoses({DateTime? now}) {
+    final next = computeMissedDoses(medicines, todayMedicationLogs, now: now);
+    missedDoses = next;
+    notifyListeners();
+  }
+
+  List<DoseSlotStatus> get unpromptedMissedDoses {
+    final now = DateTime.now();
+    return missedDoses.where((dose) {
+      if (_acknowledgedMissedKeys.contains(dose.dailyKey)) return false;
+      final snoozeUntil = _snoozedMissedUntil[dose.dailyKey];
+      if (snoozeUntil != null && now.isBefore(snoozeUntil)) return false;
+      return true;
+    }).toList();
+  }
+
+  List<DoseSlotStatus> slotStatusesFor(Medicine medicine, {DateTime? now}) =>
+      resolveMedicineSlotStatuses(medicine, todayMedicationLogs, now: now);
+
+  DoseSlotStatus? nextSlotFor(Medicine medicine, {DateTime? now}) =>
+      nextActionableSlot(medicine, todayMedicationLogs, now: now);
+
+  List<DoseSlotStatus> missedDosesFor(Medicine medicine) =>
+      missedDoses.where((dose) => dose.medicine.id == medicine.id).toList();
+
+  void acknowledgeMissedDoses(Iterable<DoseSlotStatus> doses) {
+    var changed = false;
+    for (final dose in doses) {
+      if (_acknowledgedMissedKeys.add(dose.dailyKey)) changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  Future<void> snoozeMissedDose(
+    DoseSlotStatus dose, {
+    int delayMinutes = 5,
+  }) async {
+    _snoozedMissedUntil[dose.dailyKey] = DateTime.now().add(
+      Duration(minutes: delayMinutes),
+    );
+    try {
+      await notifications.scheduleSnooze(
+        dose.medicine,
+        slotTime: dose.slotTime,
+        delayMinutes: delayMinutes,
+      );
+    } catch (_) {
+      // Snooze suppression still applies in-app if local alarms are unavailable.
+    }
+    notifyListeners();
+  }
+
+  Future<void> skipMissedDose(DoseSlotStatus dose) async {
+    await database.skipDose(dose.medicine, scheduledAt: dose.slotTime);
+    _acknowledgedMissedKeys.add(dose.dailyKey);
+    await refresh();
+    await syncAllReminders();
+    unawaited(syncCloudPush());
   }
 
   Category? categoryForMedicine(Medicine medicine) => medicineCategories
@@ -186,19 +272,36 @@ class AppController extends ChangeNotifier {
     await refresh();
   }
 
-  bool wasTakenToday(Medicine medicine) =>
-      takenMedicineIdsToday.contains(medicine.id);
+  bool wasTakenToday(Medicine medicine) {
+    if (todayMedicationLogs.isNotEmpty) {
+      return isMedicineCompletedToday(medicine, todayMedicationLogs);
+    }
+    return takenMedicineIdsToday.contains(medicine.id);
+  }
 
-  Future<void> takeDose(Medicine medicine, {double quantity = 1}) async {
-    final updated = await database.recordDose(medicine, quantity: quantity);
+  Future<void> takeDose(
+    Medicine medicine, {
+    double quantity = 1,
+    String? slotTime,
+  }) async {
+    final resolvedSlot =
+        slotTime?.trim() ?? nextSlotFor(medicine)?.slotTime ?? '';
+    final updated = await database.recordDose(
+      medicine,
+      quantity: quantity,
+      scheduledAt: resolvedSlot,
+    );
     await refresh();
     if (updated != null) {
       try {
-        await notifications.cancelMedicineNotifications(updated.id);
+        if (missedDosesFor(updated).isEmpty) {
+          await notifications.cancelMedicineNotifications(updated.id);
+        }
         await syncAllReminders();
       } catch (_) {
         // Recording a dose must still succeed when notifications are unavailable.
       }
+      unawaited(syncCloudPush());
     }
   }
 
@@ -215,6 +318,7 @@ class AppController extends ChangeNotifier {
     );
     await refresh();
     await syncAllReminders();
+    unawaited(syncCloudPush());
   }
 
   Future<void> deleteMedicine(Medicine medicine) async {
@@ -222,6 +326,7 @@ class AppController extends ChangeNotifier {
     await database.deleteMedicine(medicine);
     await refresh();
     await syncAllReminders();
+    unawaited(syncCloudPush());
   }
 
   Future<void> addLocation(
@@ -335,11 +440,14 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> consumePendingNativeDoses() async {
-    final pendingIds = await notifications.consumePendingDoses();
-    if (pendingIds.isEmpty) return;
+    final entries = await notifications.consumePendingDoseEntries();
+    if (entries.isEmpty) return;
     var changed = false;
-    for (final id in pendingIds) {
-      final recorded = await database.recordDoseById(id);
+    for (final entry in entries) {
+      final recorded = await database.recordDoseById(
+        entry.medicineId,
+        scheduledAt: entry.slotTime,
+      );
       if (recorded != null) {
         changed = true;
       }
@@ -347,6 +455,108 @@ class AppController extends ChangeNotifier {
     if (changed) {
       await refresh();
       await syncAllReminders();
+      unawaited(syncCloudPush());
+    }
+  }
+
+  Future<void> _loadCloudPushConfig() async {
+    try {
+      final enabled = await database.getSetting('cloud_push_enabled') == 'true';
+      final workerUrl = await database.getSetting('cloud_push_worker_url') ?? '';
+      final provider = WechatPushProvider.fromId(
+        await database.getSetting('cloud_push_provider'),
+      );
+      final uid = await database.getSetting('cloud_push_uid') ?? '';
+      final corpId = await database.getSetting('cloud_push_corp_id') ?? '';
+      final agentId = await database.getSetting('cloud_push_agent_id') ?? '';
+      final toUser = await database.getSetting('cloud_push_to_user') ?? '@all';
+      final apiBase = await database.getSetting('cloud_push_api_base') ?? '';
+      var syncSecret = '';
+      var webhookUrl = '';
+      var token = '';
+      try {
+        syncSecret = await _secureStorage.read(key: 'cloud_push_sync_secret') ?? '';
+        webhookUrl = await _secureStorage.read(key: 'cloud_push_webhook_url') ?? '';
+        token = await _secureStorage.read(key: 'cloud_push_token') ?? '';
+      } catch (_) {
+        // Secure storage may be unavailable in headless tests.
+      }
+      cloudPushConfig = CloudPushConfig(
+        enabled: enabled,
+        workerUrl: workerUrl,
+        syncSecret: syncSecret,
+        provider: provider,
+        webhookUrl: webhookUrl,
+        token: token,
+        uid: uid,
+        corpId: corpId,
+        agentId: agentId,
+        toUser: toUser.isEmpty ? '@all' : toUser,
+        apiBase: apiBase,
+      );
+    } catch (_) {
+      // Cloud push config is optional and must never block startup.
+    }
+  }
+
+  Future<void> saveCloudPushConfig(CloudPushConfig config) async {
+    cloudPushConfig = config;
+    lastCloudPushError = null;
+    await database.setSetting(
+      'cloud_push_enabled',
+      config.enabled ? 'true' : 'false',
+    );
+    await database.setSetting('cloud_push_worker_url', config.workerUrl.trim());
+    await database.setSetting('cloud_push_provider', config.provider.id);
+    await database.setSetting('cloud_push_uid', config.uid.trim());
+    await database.setSetting('cloud_push_corp_id', config.corpId.trim());
+    await database.setSetting('cloud_push_agent_id', config.agentId.trim());
+    await database.setSetting(
+      'cloud_push_to_user',
+      config.toUser.trim().isEmpty ? '@all' : config.toUser.trim(),
+    );
+    await database.setSetting('cloud_push_api_base', config.apiBase.trim());
+    try {
+      await _secureStorage.write(
+        key: 'cloud_push_sync_secret',
+        value: config.syncSecret.trim(),
+      );
+      await _secureStorage.write(
+        key: 'cloud_push_webhook_url',
+        value: config.webhookUrl.trim(),
+      );
+      await _secureStorage.write(
+        key: 'cloud_push_token',
+        value: config.token.trim(),
+      );
+    } catch (_) {}
+    notifyListeners();
+    if (config.isReady) {
+      unawaited(syncCloudPush());
+    }
+  }
+
+  Future<CloudPushSyncResult?> syncCloudPush({bool throwOnError = false}) async {
+    if (!cloudPushConfig.isReady) return null;
+    if (syncingCloudPush) return lastCloudPushSync;
+    syncingCloudPush = true;
+    notifyListeners();
+    try {
+      final result = await cloudPushService.syncSchedule(
+        config: cloudPushConfig,
+        medicines: medicines,
+        todayLogs: todayMedicationLogs,
+      );
+      lastCloudPushSync = result;
+      lastCloudPushError = null;
+      return result;
+    } catch (error) {
+      lastCloudPushError = friendlyCloudPushError(error);
+      if (throwOnError) rethrow;
+      return null;
+    } finally {
+      syncingCloudPush = false;
+      notifyListeners();
     }
   }
 

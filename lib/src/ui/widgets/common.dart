@@ -580,13 +580,17 @@ class SettingSection extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: context.colors.mutedForeground),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: .1,
-                  color: context.colors.mutedForeground,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: .1,
+                    color: context.colors.mutedForeground,
+                  ),
                 ),
               ),
             ],

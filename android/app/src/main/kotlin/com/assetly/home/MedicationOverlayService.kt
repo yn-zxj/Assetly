@@ -519,7 +519,11 @@ class MedicationOverlayService : Service() {
                 MedicationReminderEngine.cancelNotification(applicationContext, notificationId)
             }
             if (!isTest && medicineId.isNotBlank()) {
-                MedicationReminderEngine.enqueuePendingDose(applicationContext, medicineId)
+                MedicationReminderEngine.enqueuePendingDose(
+                    context = applicationContext,
+                    medicineId = medicineId,
+                    slotTime = slotTime,
+                )
             }
             dismissAndStop(animated = true)
         }.apply {

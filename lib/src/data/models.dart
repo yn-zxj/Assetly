@@ -102,6 +102,7 @@ class Medicine {
     this.locationId = '',
     this.purchaseDate = '',
     this.purchasePrice = 0,
+    this.createdAt = '',
   });
   final String id,
       itemId,
@@ -121,7 +122,8 @@ class Medicine {
       durationEnd,
       locationPath,
       locationId,
-      purchaseDate;
+      purchaseDate,
+      createdAt;
   final double purchasePrice;
   final double remainingQuantity;
   final int frequencyDays;
@@ -167,6 +169,7 @@ class Medicine {
     locationId: '${m['location_id'] ?? ''}',
     purchaseDate: '${m['purchase_date'] ?? ''}',
     purchasePrice: (m['purchase_price'] as num?)?.toDouble() ?? 0,
+    createdAt: '${m['created_at'] ?? ''}',
   );
 }
 
@@ -225,7 +228,17 @@ class MedicationLog {
     required this.takenAt,
     required this.quantity,
     required this.status,
+    this.scheduledAt = '',
   });
-  final String id, medicineId, takenAt, status;
+  final String id, medicineId, scheduledAt, takenAt, status;
   final double quantity;
+
+  factory MedicationLog.fromMap(Map<String, Object?> m) => MedicationLog(
+    id: '${m['id'] ?? ''}',
+    medicineId: '${m['medicine_id'] ?? ''}',
+    scheduledAt: '${m['scheduled_at'] ?? ''}',
+    takenAt: '${m['taken_at'] ?? ''}',
+    quantity: (m['quantity'] as num?)?.toDouble() ?? 1,
+    status: '${m['status'] ?? 'taken'}',
+  );
 }

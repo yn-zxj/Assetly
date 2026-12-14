@@ -377,13 +377,17 @@ class AppDatabase {
   Future<void> deleteItem(String id) =>
       db.delete('items', where: 'id=?', whereArgs: [id]);
 
-  Future<Medicine?> recordDose(Medicine medicine, {double quantity = 1}) async {
+  Future<Medicine?> recordDose(
+    Medicine medicine, {
+    double quantity = 1,
+    String scheduledAt = '',
+  }) async {
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       await txn.insert('medication_logs', {
         'id': _uuid.v4(),
         'medicine_id': medicine.id,
-        'scheduled_at': '',
+        'scheduled_at': scheduledAt.trim(),
         'taken_at': now,
         'quantity': quantity,
         'status': 'taken',
@@ -397,13 +401,30 @@ class AppDatabase {
     return getMedicine(medicine.id);
   }
 
+  Future<void> skipDose(
+    Medicine medicine, {
+    required String scheduledAt,
+  }) async {
+    final now = DateTime.now().toIso8601String();
+    await db.insert('medication_logs', {
+      'id': _uuid.v4(),
+      'medicine_id': medicine.id,
+      'scheduled_at': scheduledAt.trim(),
+      'taken_at': now,
+      'quantity': 0,
+      'status': 'skipped',
+      'created_at': now,
+    });
+  }
+
   Future<Medicine?> recordDoseById(
     String medicineId, {
     double quantity = 1,
+    String scheduledAt = '',
   }) async {
     final medicine = await getMedicine(medicineId);
     if (medicine == null) return null;
-    return recordDose(medicine, quantity: quantity);
+    return recordDose(medicine, quantity: quantity, scheduledAt: scheduledAt);
   }
 
   Future<void> saveMedicine(
@@ -475,6 +496,17 @@ class AppDatabase {
       ['taken', start, end],
     );
     return rows.map((row) => '${row['medicine_id']}').toSet();
+  }
+
+  Future<List<MedicationLog>> getTodayMedicationLogs({DateTime? now}) async {
+    final ref = now ?? DateTime.now();
+    final start = DateTime(ref.year, ref.month, ref.day).toIso8601String();
+    final end = DateTime(ref.year, ref.month, ref.day + 1).toIso8601String();
+    final rows = await db.rawQuery(
+      'SELECT * FROM medication_logs WHERE taken_at>=? AND taken_at<? ORDER BY taken_at ASC',
+      [start, end],
+    );
+    return rows.map(MedicationLog.fromMap).toList();
   }
 
   Future<void> saveLocation(

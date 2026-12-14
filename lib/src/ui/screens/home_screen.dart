@@ -12,6 +12,7 @@ import '../../state/app_controller.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/hero_silk_backdrop.dart';
+import '../widgets/missed_dose_sheet.dart';
 import 'item_detail_screen.dart';
 import 'smart_entry_screen.dart';
 
@@ -137,7 +138,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 IconAction(
                   icon: LucideIcons.bell,
                   onPressed: () => _alerts(context),
-                  badge: state.expiringMedicines.isNotEmpty,
+                  badge:
+                      state.expiringMedicines.isNotEmpty ||
+                      state.missedDoses.isNotEmpty,
                   tooltip: '提醒',
                 ),
               ],
@@ -298,44 +301,105 @@ class _HomeScreenState extends State<HomeScreen> {
     final state = AppScope.of(context);
     showAssetlySheet(
       context,
-      ListView(
-        padding: sheetPadding,
-        shrinkWrap: true,
-        children: [
-          const SheetHeader(title: '提醒与预警', subtitle: '临期、库存与质保提醒集中在这里'),
-          if (state.expiringMedicines.isEmpty)
-            const EmptyState(
-              icon: LucideIcons.bellOff,
-              title: '目前没有提醒',
-              description: '临期药品、低库存和质保提醒会显示在这里',
-            ),
-          ...state.expiringMedicines.map((m) {
-            final expired = m.daysUntilExpiry < 0;
-            final statusColor = expired
-                ? Theme.of(context).colorScheme.error
-                : const Color(0xFFD97706);
-            final expiryText = expired
-                ? '已过期 ${m.daysUntilExpiry.abs()} 天'
-                : (m.daysUntilExpiry == 0
-                      ? '今日到期'
-                      : '${m.daysUntilExpiry} 天后到期');
-            return ListTile(
-              leading: TintedIcon(
-                icon: expired
-                    ? LucideIcons.alertOctagon
-                    : LucideIcons.alertTriangle,
-                color: statusColor,
-                size: 38,
-                iconSize: 18,
-                radius: AppCorner.sm,
+      ListenableBuilder(
+        listenable: state,
+        builder: (sheetContext, _) {
+          final amber = adaptiveForegroundColor(
+            sheetContext,
+            const Color(0xFFD97706),
+          );
+          final hasAny =
+              state.missedDoses.isNotEmpty ||
+              state.expiringMedicines.isNotEmpty;
+          return ListView(
+            padding: sheetPadding,
+            shrinkWrap: true,
+            children: [
+              const SheetHeader(
+                title: '提醒与预警',
+                subtitle: '漏服补提醒、临期药品与预警集中在这里',
               ),
-              title: Text(m.name),
-              subtitle: Text(
-                '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
-              ),
-            );
-          }),
-        ],
+              if (!hasAny)
+                const EmptyState(
+                  icon: LucideIcons.bellOff,
+                  title: '目前没有提醒',
+                  description: '临期药品、漏服提醒和质保预警会显示在这里',
+                ),
+              if (state.missedDoses.isNotEmpty) ...[
+                SectionTitle(
+                  '漏服补提醒',
+                  subtitle: '${state.missedDoses.length} 项服药时间已过',
+                  trailing: TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      showMissedDoseSheet(context, controller: state);
+                    },
+                    child: const Text('集中处理 >'),
+                  ),
+                ),
+                ...state.missedDoses.map(
+                  (dose) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: TintedIcon(
+                      icon: LucideIcons.alarmClockOff,
+                      color: amber,
+                      size: 38,
+                      iconSize: 18,
+                      radius: AppCorner.sm,
+                    ),
+                    title: Text('${dose.medicine.name} · ${dose.slotTime}'),
+                    subtitle: Text(
+                      '${dose.overdueLabel} · 剩余 ${dose.medicine.remainingQuantity.toStringAsFixed(0)} ${dose.medicine.unit}',
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () async {
+                        await state.takeDose(
+                          dose.medicine,
+                          slotTime: dose.slotTime,
+                        );
+                        if (context.mounted) {
+                          showTopNotice(
+                            context,
+                            '${dose.medicine.name}（${dose.slotTime}）已补服打卡',
+                          );
+                        }
+                      },
+                      style: AppButtonStyles.compactFilled,
+                      child: const Text('补服'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              ...state.expiringMedicines.map((m) {
+                final expired = m.daysUntilExpiry < 0;
+                final statusColor = expired
+                    ? Theme.of(sheetContext).colorScheme.error
+                    : const Color(0xFFD97706);
+                final expiryText = expired
+                    ? '已过期 ${m.daysUntilExpiry.abs()} 天'
+                    : (m.daysUntilExpiry == 0
+                          ? '今日到期'
+                          : '${m.daysUntilExpiry} 天后到期');
+                return ListTile(
+                  leading: TintedIcon(
+                    icon: expired
+                        ? LucideIcons.alertOctagon
+                        : LucideIcons.alertTriangle,
+                    color: statusColor,
+                    size: 38,
+                    iconSize: 18,
+                    radius: AppCorner.sm,
+                  ),
+                  title: Text(m.name),
+                  subtitle: Text(
+                    '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
+                  ),
+                );
+              }),
+            ],
+          );
+        },
       ),
     );
   }
@@ -967,14 +1031,22 @@ class _MedicationBoard extends StatelessWidget {
     final pending = state.takingMedicines
         .where((m) => !state.wasTakenToday(m))
         .length;
+    final missedCount = state.missedDoses.length;
+    final amber = adaptiveForegroundColor(context, const Color(0xFFD97706));
     return ShadCard(
+      borderColor: missedCount > 0
+          ? amber.withValues(alpha: context.isDark ? .42 : .35)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const TintedIcon(
-                icon: LucideIcons.pill,
+              TintedIcon(
+                icon: missedCount > 0
+                    ? LucideIcons.alarmClockOff
+                    : LucideIcons.pill,
+                color: missedCount > 0 ? amber : null,
                 size: 36,
                 iconSize: 18,
                 radius: AppCorner.sm,
@@ -986,12 +1058,22 @@ class _MedicationBoard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              AppBadge(
-                '待服 $pending 项',
-                color: pending == 0
-                    ? context.colors.accent
-                    : const Color(0xFFD97706),
-              ),
+              if (missedCount > 0)
+                GestureDetector(
+                  onTap: () => showMissedDoseSheet(context, controller: state),
+                  child: AppBadge(
+                    '漏服 $missedCount 项',
+                    icon: LucideIcons.alertCircle,
+                    color: amber,
+                  ),
+                )
+              else
+                AppBadge(
+                  '待服 $pending 项',
+                  color: pending == 0
+                      ? context.colors.accent
+                      : const Color(0xFFD97706),
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -1004,56 +1086,73 @@ class _MedicationBoard extends StatelessWidget {
               ),
             )
           else
-            ...state.takingMedicines
-                .take(2)
-                .map(
-                  (m) => Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Row(
-                      children: [
-                        AppBadge(
-                          m.slots.isEmpty ? '--:--' : m.slots.first,
-                          icon: LucideIcons.clock3,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                m.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelLarge,
-                              ),
-                              Text(
-                                m.dosageInstructions.isEmpty
-                                    ? '未填写服用说明'
-                                    : m.dosageInstructions,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _CheckButton(
-                          done: state.wasTakenToday(m),
-                          onPressed: () async {
-                            await state.takeDose(m);
-                            if (context.mounted) {
-                              showTopNotice(
-                                context,
-                                '${m.name} 已完成今日打卡，库存已同步更新',
-                              );
-                            }
-                          },
-                        ),
-                      ],
+            ...state.takingMedicines.take(2).map((m) {
+              final missed = state.missedDosesFor(m);
+              final isOverdue = missed.isNotEmpty;
+              final nextSlot = state.nextSlotFor(m);
+              final displaySlot =
+                  nextSlot?.slotTime ??
+                  (m.slots.isEmpty ? '--:--' : m.slots.first);
+              final done = state.wasTakenToday(m);
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(
+                  children: [
+                    AppBadge(
+                      displaySlot,
+                      icon: LucideIcons.clock3,
+                      color: isOverdue ? amber : null,
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          Text(
+                            isOverdue
+                                ? missed.first.overdueLabel
+                                : (m.dosageInstructions.isEmpty
+                                      ? '未填写服用说明'
+                                      : m.dosageInstructions),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: isOverdue ? amber : null,
+                                  fontWeight: isOverdue
+                                      ? FontWeight.w600
+                                      : null,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _CheckButton(
+                      done: done,
+                      label: isOverdue ? '补服' : '打卡',
+                      onPressed: () async {
+                        await state.takeDose(m, slotTime: nextSlot?.slotTime);
+                        if (context.mounted) {
+                          showTopNotice(
+                            context,
+                            isOverdue
+                                ? '${m.name}（$displaySlot）已完成补服打卡，库存已同步更新'
+                                : '${m.name} 已完成今日打卡，库存已同步更新',
+                          );
+                        }
+                      },
+                    ),
+                  ],
                 ),
+              );
+            }),
         ],
       ),
     );
@@ -1061,9 +1160,14 @@ class _MedicationBoard extends StatelessWidget {
 }
 
 class _CheckButton extends StatelessWidget {
-  const _CheckButton({required this.done, required this.onPressed});
+  const _CheckButton({
+    required this.done,
+    required this.onPressed,
+    this.label = '打卡',
+  });
   final bool done;
   final VoidCallback onPressed;
+  final String label;
 
   @override
   Widget build(BuildContext context) => ElasticPress(
@@ -1097,7 +1201,7 @@ class _CheckButton extends StatelessWidget {
               const SizedBox(width: 4),
             ],
             Text(
-              done ? '已打卡' : '打卡',
+              done ? '已打卡' : label,
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.1,

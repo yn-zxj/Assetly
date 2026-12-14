@@ -126,6 +126,13 @@ class ReminderSyncResult {
   final int? nextTriggerMillis;
 }
 
+class PendingNativeDose {
+  const PendingNativeDose({required this.medicineId, this.slotTime = ''});
+
+  final String medicineId;
+  final String slotTime;
+}
+
 class NotificationService {
   static const _reminders = MethodChannel('com.assetly.home/reminders');
   final plugin = FlutterLocalNotificationsPlugin();
@@ -210,16 +217,33 @@ class NotificationService {
   }
 
   Future<List<String>> consumePendingDoses() async {
+    final entries = await consumePendingDoseEntries();
+    return entries.map((e) => e.medicineId).toList();
+  }
+
+  Future<List<PendingNativeDose>> consumePendingDoseEntries() async {
     if (!_isAndroid) return const [];
     try {
       final raw = await _reminders.invokeMethod<List<Object?>>(
         'consumePendingDoses',
       );
       if (raw == null) return const [];
-      return raw
-          .map((item) => '${item ?? ''}'.trim())
-          .where((id) => id.isNotEmpty)
-          .toList();
+      final entries = <PendingNativeDose>[];
+      for (final item in raw) {
+        if (item is Map) {
+          final id = '${item['medicineId'] ?? ''}'.trim();
+          final slot = '${item['slotTime'] ?? ''}'.trim();
+          if (id.isNotEmpty) {
+            entries.add(PendingNativeDose(medicineId: id, slotTime: slot));
+          }
+        } else {
+          final id = '${item ?? ''}'.trim();
+          if (id.isNotEmpty) {
+            entries.add(PendingNativeDose(medicineId: id));
+          }
+        }
+      }
+      return entries;
     } on PlatformException {
       return const [];
     } on MissingPluginException {

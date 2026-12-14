@@ -3,8 +3,10 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../app.dart';
 import '../../data/models.dart';
+import '../../services/medication_schedule.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/missed_dose_sheet.dart';
 import 'category_management_screen.dart';
 import 'medicine_detail_screen.dart';
 import 'medicine_form.dart';
@@ -64,6 +66,13 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
             padding: pagePadding,
             sliver: SliverList.list(
               children: [
+                if (state.missedDoses.isNotEmpty) ...[
+                  _MissedDoseBanner(
+                    doses: state.missedDoses,
+                    onTap: () => showMissedDoseSheet(context, controller: state),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (taking.isNotEmpty) ...[
                   _ProgressCard(completed: completed, total: taking.length),
                   const SizedBox(height: 18),
@@ -206,6 +215,68 @@ class _ProgressCard extends StatelessWidget {
   }
 }
 
+class _MissedDoseBanner extends StatelessWidget {
+  const _MissedDoseBanner({required this.doses, required this.onTap});
+  final List<DoseSlotStatus> doses;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final amber = adaptiveForegroundColor(context, const Color(0xFFD97706));
+    final first = doses.first;
+    final detail = doses.length == 1
+        ? '${first.medicine.name}（${first.slotTime}）${first.overdueLabel}'
+        : '${first.medicine.name} 等 ${doses.length} 个时段已过服药时间';
+    return ShadCard(
+      onTap: onTap,
+      borderColor: amber.withValues(alpha: context.isDark ? .48 : .4),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          amber.withValues(alpha: context.isDark ? .18 : .10),
+          context.colors.card,
+        ],
+      ),
+      child: Row(
+        children: [
+          TintedIcon(
+            icon: LucideIcons.alarmClockOff,
+            color: amber,
+            size: 40,
+            iconSize: 20,
+            radius: AppCorner.md,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '有 ${doses.length} 项漏服待补打',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: amber,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          AppBadge('去处理', color: amber),
+        ],
+      ),
+    );
+  }
+}
+
 class _ScheduleCard extends StatelessWidget {
   const _ScheduleCard({required this.medicine});
   final Medicine medicine;
@@ -214,48 +285,101 @@ class _ScheduleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final done = state.wasTakenToday(medicine);
+    final statuses = state.slotStatusesFor(medicine);
+    final missed = state.missedDosesFor(medicine);
+    final isOverdue = missed.isNotEmpty;
+    final nextSlot = state.nextSlotFor(medicine);
+    final displaySlot =
+        nextSlot?.slotTime ?? (medicine.slots.firstOrNull ?? '--:--');
+    final amber = adaptiveForegroundColor(context, const Color(0xFFD97706));
     return ShadCard(
       onTap: () => _openMedicineDetail(context, medicine),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      borderColor: isOverdue
+          ? amber.withValues(alpha: context.isDark ? .45 : .38)
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppBadge(
-            medicine.slots.firstOrNull ?? '--:--',
-            icon: LucideIcons.clock3,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              AppBadge(
+                displaySlot,
+                icon: LucideIcons.clock3,
+                color: isOverdue ? amber : null,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      medicine.name,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    Text(
+                      isOverdue
+                          ? '漏服 · ${missed.first.overdueLabel}'
+                          : (medicine.dosageInstructions.isEmpty
+                                ? '未填写服用/使用说明'
+                                : medicine.dosageInstructions),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: isOverdue ? amber : null,
+                        fontWeight: isOverdue ? FontWeight.w600 : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: done
+                    ? null
+                    : () async {
+                        await state.takeDose(
+                          medicine,
+                          slotTime: nextSlot?.slotTime,
+                        );
+                        if (context.mounted) {
+                          showTopNotice(
+                            context,
+                            isOverdue
+                                ? '${medicine.name}（$displaySlot）已完成补服打卡'
+                                : '${medicine.name} 已完成今日打卡',
+                          );
+                        }
+                      },
+                style: AppButtonStyles.compactFilled,
+                child: Text(done ? '已打卡' : (isOverdue ? '补服' : '打卡')),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (statuses.length > 1) ...[
+            const SizedBox(height: 9),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                Text(
-                  medicine.name,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                Text(
-                  medicine.dosageInstructions.isEmpty
-                      ? '未填写服用/使用说明'
-                      : medicine.dosageInstructions,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                for (final slot in statuses)
+                  AppBadge(
+                    switch (slot.state) {
+                      DoseSlotState.taken => '${slot.slotTime} 已服',
+                      DoseSlotState.skipped => '${slot.slotTime} 已跳过',
+                      DoseSlotState.overdue => '${slot.slotTime} 漏服',
+                      DoseSlotState.upcoming => '${slot.slotTime} 待服',
+                    },
+                    color: switch (slot.state) {
+                      DoseSlotState.taken => context.colors.primary,
+                      DoseSlotState.skipped => context.colors.mutedForeground,
+                      DoseSlotState.overdue => amber,
+                      DoseSlotState.upcoming => context.colors.mutedForeground,
+                    },
+                  ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: done
-                ? null
-                : () async {
-                    await state.takeDose(medicine);
-                    if (context.mounted) {
-                      showTopNotice(context, '${medicine.name} 已完成今日打卡');
-                    }
-                  },
-            style: AppButtonStyles.compactFilled,
-            child: Text(done ? '已打卡' : '打卡'),
-          ),
+          ],
         ],
       ),
     );

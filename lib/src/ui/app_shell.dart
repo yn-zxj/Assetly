@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -12,6 +13,7 @@ import 'screens/pharmacy_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/spaces_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/missed_dose_sheet.dart';
 import 'widgets/update_dialog.dart';
 
 class _DockItem {
@@ -40,6 +42,7 @@ class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin {
   int index = 0;
   bool updateCheckStarted = false;
+  bool _showingMissedSheet = false;
   late final AppLifecycleListener _lifecycle;
   late final AnimationController _tabFade = AnimationController(
     vsync: this,
@@ -64,10 +67,29 @@ class _AppShellState extends State<AppShell>
     _lifecycle = AppLifecycleListener(
       onResume: () async {
         await widget.controller.consumePendingNativeDoses();
+        widget.controller.refreshMissedDoses();
         await widget.controller.syncAllReminders();
+        unawaited(widget.controller.syncCloudPush());
+        await _maybePromptMissedDoses();
       },
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdates());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runStartupPrompts());
+  }
+
+  Future<void> _runStartupPrompts() async {
+    await _maybePromptMissedDoses();
+    await _checkForUpdates();
+  }
+
+  Future<void> _maybePromptMissedDoses() async {
+    if (!mounted || _showingMissedSheet) return;
+    if (widget.controller.unpromptedMissedDoses.isEmpty) return;
+    _showingMissedSheet = true;
+    try {
+      await showMissedDoseSheet(context, controller: widget.controller);
+    } finally {
+      _showingMissedSheet = false;
+    }
   }
 
   @override
