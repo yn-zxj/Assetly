@@ -67,7 +67,7 @@ class _AppShellState extends State<AppShell>
     _lifecycle = AppLifecycleListener(
       onResume: () async {
         await widget.controller.consumePendingNativeDoses();
-        widget.controller.refreshMissedDoses();
+        await widget.controller.refreshTodayMedicationState();
         await widget.controller.syncAllReminders();
         unawaited(widget.controller.syncCloudPush());
         await _maybePromptMissedDoses();

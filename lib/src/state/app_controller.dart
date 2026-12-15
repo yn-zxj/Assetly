@@ -114,6 +114,24 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reloads today's medication logs from SQLite and recomputes missed slots.
+  /// Must be used on app resume so staying alive across midnight never carries
+  /// yesterday's logs into today's UI or cloud push sync.
+  Future<void> refreshTodayMedicationState({DateTime? now}) async {
+    try {
+      final result = await (
+        database.getTakenMedicineIdsToday(),
+        database.getTodayMedicationLogs(now: now),
+      ).wait;
+      takenMedicineIdsToday = result.$1;
+      todayMedicationLogs = result.$2;
+    } catch (_) {
+      // Fall back to date-filtered in-memory logs if DB is mocked/unavailable.
+    }
+    missedDoses = computeMissedDoses(medicines, todayMedicationLogs, now: now);
+    notifyListeners();
+  }
+
   /// Re-evaluates missed medication slots against current wall-clock time
   /// (for example when returning to the app after a scheduled slot has passed).
   void refreshMissedDoses({DateTime? now}) {

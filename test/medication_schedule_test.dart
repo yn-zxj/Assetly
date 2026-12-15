@@ -179,6 +179,56 @@ void main() {
         isFalse,
       );
     });
+
+    test('ignores stale logs from yesterday when app stays open across midnight', () {
+      final med = _med(timeSlots: '20:30');
+      final yesterdayLog = MedicationLog(
+        id: 'l-yesterday',
+        medicineId: 'm1',
+        scheduledAt: '20:30',
+        takenAt: DateTime(2026, 12, 14, 20, 35).toIso8601String(),
+        quantity: 1,
+        status: 'taken',
+      );
+
+      // Next day at 12:39 noon: yesterday's log must NOT mark today's 20:30 as taken!
+      final todayNoon = DateTime(2026, 12, 15, 12, 39);
+      final statuses = resolveMedicineSlotStatuses(
+        med,
+        [yesterdayLog],
+        now: todayNoon,
+      );
+      expect(statuses.length, 1);
+      expect(statuses.first.state, DoseSlotState.upcoming);
+      expect(isMedicineCompletedToday(med, [yesterdayLog], now: todayNoon), isFalse);
+
+      // Next day at 21:00: must be detected as overdue!
+      final missed = computeMissedDoses(
+        [med],
+        [yesterdayLog],
+        now: DateTime(2026, 12, 15, 21, 0),
+      );
+      expect(missed.length, 1);
+      expect(missed.first.slotTime, '20:30');
+    });
+
+    test('does not match a log for an edited-away old slot onto a new slot', () {
+      final med = _med(timeSlots: '20:30');
+      final morningLog = MedicationLog(
+        id: 'l-old-slot',
+        medicineId: 'm1',
+        scheduledAt: '08:00',
+        takenAt: DateTime(2026, 12, 15, 8, 5).toIso8601String(),
+        quantity: 1,
+        status: 'taken',
+      );
+      final statuses = resolveMedicineSlotStatuses(
+        med,
+        [morningLog],
+        now: DateTime(2026, 12, 15, 12, 39),
+      );
+      expect(statuses.first.state, DoseSlotState.upcoming);
+    });
   });
 
   group('MissedDoseSheet widget & SQLite integration', () {

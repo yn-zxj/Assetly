@@ -136,7 +136,13 @@ List<DoseSlotStatus> resolveMedicineSlotStatuses(
   slotEntries.sort((a, b) => a.$2.compareTo(b.$2));
   if (slotEntries.isEmpty) return const [];
 
-  final medLogs = todayLogs.where((log) => log.medicineId == medicine.id);
+  final referenceDate = formatIsoDate(reference);
+  final medLogs = todayLogs.where((log) {
+    if (log.medicineId != medicine.id) return false;
+    final takenAt = log.takenAt.trim();
+    if (takenAt.length < 10) return false;
+    return takenAt.substring(0, 10) == referenceDate;
+  });
   final explicitState = <String, DoseSlotState>{};
   final unscopedTakenTimes = <DateTime>[];
 
@@ -150,7 +156,7 @@ List<DoseSlotStatus> resolveMedicineSlotStatuses(
       if (explicitState[normalizedSlot] != DoseSlotState.taken) {
         explicitState[normalizedSlot] = status;
       }
-    } else if (log.status == 'taken') {
+    } else if (log.scheduledAt.trim().isEmpty && log.status == 'taken') {
       unscopedTakenTimes.add(DateTime.tryParse(log.takenAt) ?? reference);
     }
   }
@@ -267,7 +273,10 @@ bool isMedicineCompletedToday(
   if (statuses.isNotEmpty) {
     return statuses.every((s) => s.isHandled);
   }
-  return todayLogs.any(
-    (log) => log.medicineId == medicine.id && log.status == 'taken',
-  );
+  final referenceDate = formatIsoDate(now ?? DateTime.now());
+  return todayLogs.any((log) {
+    if (log.medicineId != medicine.id || log.status != 'taken') return false;
+    final takenAt = log.takenAt.trim();
+    return takenAt.length >= 10 && takenAt.substring(0, 10) == referenceDate;
+  });
 }
