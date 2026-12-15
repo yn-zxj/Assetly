@@ -11,12 +11,17 @@ import {
 
 function createMemoryKV() {
   const store = new Map();
+  let putCount = 0;
   return {
     store,
+    get putCount() {
+      return putCount;
+    },
     async get(key) {
       return store.has(key) ? store.get(key) : null;
     },
     async put(key, value) {
+      putCount++;
       store.set(key, String(value));
     },
   };
@@ -233,4 +238,23 @@ test('sendWechatMessage wecom_app surfaces clear Chinese hint for errcode 60020'
       ),
     /60020/,
   );
+});
+
+test('runScheduledCheck throttles meta:last_cron_at KV writes to every 30 minutes', async () => {
+  const kv = createMemoryKV();
+  const env = { ASSETLY_KV: kv, SYNC_SECRET: 's' };
+
+  await runScheduledCheck(env, new Date('2026-12-15T00:00:00Z'));
+  assert.equal(kv.putCount, 1);
+  assert.equal(kv.store.get('meta:last_cron_at'), '2026-12-15T00:00:00.000Z');
+
+  // 1 minute and 29 minutes later should NOT write to KV again.
+  await runScheduledCheck(env, new Date('2026-12-15T00:01:00Z'));
+  await runScheduledCheck(env, new Date('2026-12-15T00:29:59Z'));
+  assert.equal(kv.putCount, 1);
+
+  // At 30 minutes elapsed, heartbeat writes once again.
+  await runScheduledCheck(env, new Date('2026-12-15T00:30:00Z'));
+  assert.equal(kv.putCount, 2);
+  assert.equal(kv.store.get('meta:last_cron_at'), '2026-12-15T00:30:00.000Z');
 });

@@ -21,6 +21,9 @@
 
 const SCHEDULE_KEY = 'schedule:default';
 const LAST_CRON_KEY = 'meta:last_cron_at';
+// Throttle cron heartbeat writes so a 1-minute cron (1,440 ticks/day) stays well
+// below Cloudflare KV's 1,000 writes/day free-tier limit (max 48 writes/day).
+const LAST_CRON_WRITE_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const SENT_TTL_SECONDS = 36 * 60 * 60; // 36 hours
 
 export default {
@@ -139,7 +142,7 @@ export async function handleRequest(request, env) {
 export async function runScheduledCheck(env, now = new Date()) {
   if (!env?.ASSETLY_KV) return { sent: 0, skipped: 0 };
 
-  await env.ASSETLY_KV.put(LAST_CRON_KEY, now.toISOString());
+  await maybeRecordCronHeartbeat(env.ASSETLY_KV, now);
   const stored = await readJsonKV(env.ASSETLY_KV, SCHEDULE_KEY);
   if (!stored || !Array.isArray(stored.plans) || stored.plans.length === 0) {
     return { sent: 0, skipped: 0 };
@@ -583,6 +586,17 @@ function isAuthorized(request, expectedSecret) {
     diff |= token.charCodeAt(i) ^ expectedSecret.charCodeAt(i);
   }
   return diff === 0;
+}
+
+async function maybeRecordCronHeartbeat(kv, now) {
+  const prev = await kv.get(LAST_CRON_KEY);
+  const prevMs = prev ? Date.parse(prev) : NaN;
+  if (
+    !Number.isFinite(prevMs) ||
+    now.getTime() - prevMs >= LAST_CRON_WRITE_INTERVAL_MS
+  ) {
+    await kv.put(LAST_CRON_KEY, now.toISOString());
+  }
 }
 
 async function readJsonKV(kv, key) {
