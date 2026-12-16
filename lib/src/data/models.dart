@@ -54,6 +54,10 @@ class AssetItem {
               daysInService)
           .clamp(0, double.infinity);
 
+  int get daysUntilWarrantyExpiry => _daysUntilIsoDate(warrantyExpiry);
+
+  int get daysUntilShelfLifeExpiry => _daysUntilIsoDate(shelfLifeExpiry);
+
   factory AssetItem.fromMap(Map<String, Object?> m) => AssetItem(
     id: '${m['id']}',
     name: '${m['name']}',
@@ -134,16 +138,7 @@ class Medicine {
       .map((e) => e.trim())
       .where((e) => e.isNotEmpty)
       .toList();
-  int get daysUntilExpiry {
-    final expiry = DateTime.tryParse(expiryDate);
-    if (expiry == null) return 999999;
-    final today = DateTime.now();
-    return DateTime(
-      expiry.year,
-      expiry.month,
-      expiry.day,
-    ).difference(DateTime(today.year, today.month, today.day)).inDays;
-  }
+  int get daysUntilExpiry => _daysUntilIsoDate(expiryDate);
 
   factory Medicine.fromMap(Map<String, Object?> m) => Medicine(
     id: '${m['id']}',
@@ -241,4 +236,15 @@ class MedicationLog {
     quantity: (m['quantity'] as num?)?.toDouble() ?? 1,
     status: '${m['status'] ?? 'taken'}',
   );
+}
+
+int _daysUntilIsoDate(String raw) {
+  final target = DateTime.tryParse(raw.trim());
+  if (target == null) return 999999;
+  final today = DateTime.now();
+  return DateTime(
+    target.year,
+    target.month,
+    target.day,
+  ).difference(DateTime(today.year, today.month, today.day)).inDays;
 }

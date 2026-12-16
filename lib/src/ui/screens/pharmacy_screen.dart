@@ -8,6 +8,7 @@ import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/missed_dose_sheet.dart';
 import 'category_management_screen.dart';
+import 'medication_calendar_screen.dart';
 import 'medicine_detail_screen.dart';
 import 'medicine_form.dart';
 
@@ -43,6 +44,16 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
               subtitle: '${state.medicines.length} 种药品 · 本地管理',
               actions: [
                 IconAction(
+                  icon: LucideIcons.calendarDays,
+                  tooltip: '服药打卡日历',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MedicationCalendarScreen(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconAction(
                   icon: LucideIcons.tags,
                   tooltip: '管理药品分类',
                   onPressed: () => Navigator.of(context).push(
@@ -74,7 +85,15 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
                   const SizedBox(height: 12),
                 ],
                 if (taking.isNotEmpty) ...[
-                  _ProgressCard(completed: completed, total: taking.length),
+                  _ProgressCard(
+                    completed: completed,
+                    total: taking.length,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MedicationCalendarScreen(),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   const SectionTitle('正在服药', subtitle: '当前启用的用药计划'),
                   ...taking.map(
@@ -132,13 +151,19 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
 }
 
 class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.completed, required this.total});
+  const _ProgressCard({
+    required this.completed,
+    required this.total,
+    this.onTap,
+  });
   final int completed, total;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final percent = total == 0 ? 0.0 : completed / total;
     return ShadCard(
+      onTap: onTap,
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,

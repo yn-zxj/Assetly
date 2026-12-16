@@ -467,12 +467,12 @@ class _ReminderSettingsSectionState extends State<_ReminderSettingsSection> {
           ),
         SettingRow(
           icon: LucideIcons.messageCircle,
-          title: '微信定时推送（云端兜底）',
+          title: '微信定时推送（全场景提醒）',
           subtitle: state.cloudPushConfig.isReady
               ? (state.lastCloudPushError != null
                     ? '已开启 · 上次同步失败，点击查看'
-                    : '已开启 · ${state.cloudPushConfig.provider.label} · 关应用也准时推微信')
-              : '接入免费 Cloudflare Worker，彻底关闭应用也能收微信提醒',
+                    : '已开启 · ${state.cloudPushConfig.provider.label} · ${state.cloudPushConfig.enabledCategoryCount} 类提醒')
+              : '接入免费 Cloudflare Worker，用药、临期与质保到期自动推微信',
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const WechatPushScreen()),

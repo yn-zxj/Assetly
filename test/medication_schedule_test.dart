@@ -7,6 +7,7 @@ import 'package:assetly/src/services/medication_schedule.dart';
 import 'package:assetly/src/services/notification_service.dart';
 import 'package:assetly/src/state/app_controller.dart';
 import 'package:assetly/src/theme/assetly_theme.dart';
+import 'package:assetly/src/ui/screens/medication_calendar_screen.dart';
 import 'package:assetly/src/ui/widgets/missed_dose_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -345,6 +346,109 @@ void main() {
       expect(controller.missedDoses, isEmpty);
       expect(find.text('漏服补提醒'), findsNothing);
     });
+
+    test('SQLite manual backfill and undo log restore stock accurately', () async {
+      final dir = await Directory.systemTemp.createTemp('assetly-cal-test');
+      await databaseFactory.setDatabasesPath(dir.path);
+      final db = AppDatabase();
+      await db.open();
+      addTearDown(() async {
+        if (db.db.isOpen) await db.db.close();
+        await dir.delete(recursive: true);
+      });
+
+      await db.saveMedicine(
+        {'name': '草酸艾司西酞普兰片', 'icon': 'asset:medicine_pill'},
+        {
+          'medicine_type': 'internal',
+          'expiry_date': '2028-01-01',
+          'remaining_quantity': 20,
+          'unit': '片',
+          'is_taking': 1,
+          'frequency_type': 'daily',
+          'time_slots': '20:30',
+        },
+      );
+      final med = (await db.getMedicines()).first;
+
+      // Backfill 1 pill with stock deduction -> 19
+      await db.recordManualDose(
+        medicine: med,
+        takenAt: DateTime(2026, 12, 15, 20, 34, 59),
+        quantity: 1,
+        scheduledAt: '20:30',
+        deductStock: true,
+      );
+      expect((await db.getMedicine(med.id))!.remainingQuantity, 19);
+
+      // Backfill 0.5 pill without stock deduction -> still 19
+      await db.recordManualDose(
+        medicine: med,
+        takenAt: DateTime(2026, 12, 14, 20, 30, 0),
+        quantity: 0.5,
+        scheduledAt: '20:30',
+        deductStock: false,
+      );
+      expect((await db.getMedicine(med.id))!.remainingQuantity, 19);
+
+      final decLogs = await db.getMedicationLogs(
+        medicineId: med.id,
+        start: DateTime(2026, 12, 1),
+        end: DateTime(2027, 1, 1),
+      );
+      expect(decLogs.length, 2);
+
+      // Undo the 1-pill log with restoreStock: true -> 20
+      await db.deleteMedicationLog(decLogs.first, restoreStock: true);
+      expect((await db.getMedicine(med.id))!.remainingQuantity, 20);
+
+      // Undo the 0.5-pill log with restoreStock: false -> stays 20
+      await db.deleteMedicationLog(decLogs.last, restoreStock: false);
+      expect((await db.getMedicine(med.id))!.remainingQuantity, 20);
+
+      final remainingLogs = await db.getMedicationLogs(medicineId: med.id);
+      expect(remainingLogs, isEmpty);
+    });
+
+    testWidgets('MedicationCalendarScreen renders monthly calendar & trace logs', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = const Size(1170, 2532);
+      addTearDown(() {
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetPhysicalSize();
+      });
+
+      final now = DateTime.now();
+      final db = _FakeMedicationDatabase();
+      await db.recordDose(
+        db._currentMed,
+        quantity: 1,
+        scheduledAt: '20:30',
+      );
+      final controller = AppController(db, NotificationService());
+      await controller.refresh();
+
+      await tester.pumpWidget(
+        AppScope(
+          controller: controller,
+          child: MaterialApp(
+            theme: AssetlyTheme.light(controller.accent),
+            home: const MedicationCalendarScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('服药打卡日历'), findsOneWidget);
+      expect(find.text('${now.year}年${now.month}月'), findsOneWidget);
+      expect(find.text('1 次'), findsOneWidget);
+      expect(find.text('1 天'), findsOneWidget);
+      expect(find.text('阿莫西林胶囊'), findsOneWidget);
+      expect(find.text('已服 -1粒'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 
@@ -388,6 +492,13 @@ class _FakeMedicationDatabase extends AppDatabase {
   @override
   Future<List<MedicationLog>> getTodayMedicationLogs({DateTime? now}) async =>
       List.of(_logs);
+
+  @override
+  Future<List<MedicationLog>> getMedicationLogs({
+    String? medicineId,
+    DateTime? start,
+    DateTime? end,
+  }) async => List.of(_logs);
 
   @override
   Future<Medicine?> recordDose(

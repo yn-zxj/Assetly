@@ -138,9 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 IconAction(
                   icon: LucideIcons.bell,
                   onPressed: () => _alerts(context),
-                  badge:
-                      state.expiringMedicines.isNotEmpty ||
-                      state.missedDoses.isNotEmpty,
+                  badge: state.hasAnyAlert,
                   tooltip: '提醒',
                 ),
               ],
@@ -308,22 +306,20 @@ class _HomeScreenState extends State<HomeScreen> {
             sheetContext,
             const Color(0xFFD97706),
           );
-          final hasAny =
-              state.missedDoses.isNotEmpty ||
-              state.expiringMedicines.isNotEmpty;
+          final hasAny = state.hasAnyAlert;
           return ListView(
             padding: sheetPadding,
             shrinkWrap: true,
             children: [
               const SheetHeader(
                 title: '提醒与预警',
-                subtitle: '漏服补提醒、临期药品与预警集中在这里',
+                subtitle: '漏服补提醒、药品临期/低库存、物品保质期与质保集中在这里',
               ),
               if (!hasAny)
                 const EmptyState(
                   icon: LucideIcons.bellOff,
                   title: '目前没有提醒',
-                  description: '临期药品、漏服提醒和质保预警会显示在这里',
+                  description: '临期药品、低库存、漏服提醒与物品保质期/质保预警会显示在这里',
                 ),
               if (state.missedDoses.isNotEmpty) ...[
                 SectionTitle(
@@ -371,32 +367,124 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 8),
               ],
-              ...state.expiringMedicines.map((m) {
-                final expired = m.daysUntilExpiry < 0;
-                final statusColor = expired
-                    ? Theme.of(sheetContext).colorScheme.error
-                    : const Color(0xFFD97706);
-                final expiryText = expired
-                    ? '已过期 ${m.daysUntilExpiry.abs()} 天'
-                    : (m.daysUntilExpiry == 0
-                          ? '今日到期'
-                          : '${m.daysUntilExpiry} 天后到期');
-                return ListTile(
-                  leading: TintedIcon(
-                    icon: expired
-                        ? LucideIcons.alertOctagon
-                        : LucideIcons.alertTriangle,
-                    color: statusColor,
-                    size: 38,
-                    iconSize: 18,
-                    radius: AppCorner.sm,
+              if (state.expiringMedicines.isNotEmpty) ...[
+                SectionTitle(
+                  '药品临期与过期',
+                  subtitle: '${state.expiringMedicines.length} 种药品需关注',
+                ),
+                ...state.expiringMedicines.map((m) {
+                  final expired = m.daysUntilExpiry < 0;
+                  final statusColor = expired
+                      ? Theme.of(sheetContext).colorScheme.error
+                      : const Color(0xFFD97706);
+                  final expiryText = expired
+                      ? '已过期 ${m.daysUntilExpiry.abs()} 天'
+                      : (m.daysUntilExpiry == 0
+                            ? '今日到期'
+                            : '${m.daysUntilExpiry} 天后到期');
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: TintedIcon(
+                      icon: expired
+                          ? LucideIcons.alertOctagon
+                          : LucideIcons.alertTriangle,
+                      color: statusColor,
+                      size: 38,
+                      iconSize: 18,
+                      radius: AppCorner.sm,
+                    ),
+                    title: Text(m.name),
+                    subtitle: Text(
+                      '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+              ],
+              if (state.lowStockMedicines.isNotEmpty) ...[
+                SectionTitle(
+                  '在服药品低库存',
+                  subtitle: '${state.lowStockMedicines.length} 种药品余量偏低',
+                ),
+                ...state.lowStockMedicines.map(
+                  (m) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: TintedIcon(
+                      icon: LucideIcons.packageMinus,
+                      color: amber,
+                      size: 38,
+                      iconSize: 18,
+                      radius: AppCorner.sm,
+                    ),
+                    title: Text(m.name),
+                    subtitle: Text(
+                      '仅剩 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}，建议及时补货',
+                    ),
                   ),
-                  title: Text(m.name),
-                  subtitle: Text(
-                    '$expiryText · 剩余 ${m.remainingQuantity.toStringAsFixed(0)} ${m.unit}',
-                  ),
-                );
-              }),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (state.expiringShelfLifeItems.isNotEmpty) ...[
+                SectionTitle(
+                  '物品保质期预警',
+                  subtitle: '${state.expiringShelfLifeItems.length} 件物品临期或已过期',
+                ),
+                ...state.expiringShelfLifeItems.map((item) {
+                  final days = item.daysUntilShelfLifeExpiry;
+                  final expired = days < 0;
+                  final statusColor = expired
+                      ? Theme.of(sheetContext).colorScheme.error
+                      : const Color(0xFFD97706);
+                  final text = expired
+                      ? '已过期 ${days.abs()} 天'
+                      : (days == 0 ? '今日过期' : '$days 天后过保质期');
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: TintedIcon(
+                      icon: LucideIcons.calendarClock,
+                      color: statusColor,
+                      size: 38,
+                      iconSize: 18,
+                      radius: AppCorner.sm,
+                    ),
+                    title: Text(item.name),
+                    subtitle: Text(
+                      '$text${item.locationPath.isEmpty ? '' : ' · ${item.locationPath}'}',
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+              ],
+              if (state.expiringWarrantyItems.isNotEmpty) ...[
+                SectionTitle(
+                  '物品保修期预警',
+                  subtitle: '${state.expiringWarrantyItems.length} 件物品即将过保',
+                ),
+                ...state.expiringWarrantyItems.map((item) {
+                  final days = item.daysUntilWarrantyExpiry;
+                  final expired = days < 0;
+                  final statusColor = expired
+                      ? Theme.of(sheetContext).colorScheme.error
+                      : const Color(0xFFD97706);
+                  final text = expired
+                      ? '已过保 ${days.abs()} 天'
+                      : (days == 0 ? '今日过保' : '$days 天后过保');
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: TintedIcon(
+                      icon: LucideIcons.shieldAlert,
+                      color: statusColor,
+                      size: 38,
+                      iconSize: 18,
+                      radius: AppCorner.sm,
+                    ),
+                    title: Text(item.name),
+                    subtitle: Text(
+                      '$text · 质保至 ${item.warrantyExpiry}',
+                    ),
+                  );
+                }),
+              ],
             ],
           );
         },

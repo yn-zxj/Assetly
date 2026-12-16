@@ -29,6 +29,13 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
   bool _loaded = false;
   bool _enabled = false;
   WechatPushProvider _provider = WechatPushProvider.wecom;
+  bool _notifyMedication = true;
+  bool _notifyMedicineExpiry = true;
+  bool _notifyMedicineLowStock = true;
+  bool _notifyItemShelfLife = true;
+  bool _notifyItemWarranty = true;
+  String _digestTime = '09:00';
+  int _lowStockThreshold = 5;
   bool _secretVisible = false;
   bool _tokenVisible = false;
   bool _busy = false;
@@ -43,6 +50,13 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
     final cfg = AppScope.of(context).cloudPushConfig;
     _enabled = cfg.enabled;
     _provider = cfg.provider;
+    _notifyMedication = cfg.notifyMedication;
+    _notifyMedicineExpiry = cfg.notifyMedicineExpiry;
+    _notifyMedicineLowStock = cfg.notifyMedicineLowStock;
+    _notifyItemShelfLife = cfg.notifyItemShelfLife;
+    _notifyItemWarranty = cfg.notifyItemWarranty;
+    _digestTime = cfg.digestTime.isEmpty ? '09:00' : cfg.digestTime;
+    _lowStockThreshold = cfg.lowStockThreshold < 1 ? 5 : cfg.lowStockThreshold;
     _workerUrl.text = cfg.workerUrl;
     _syncSecret.text = cfg.syncSecret;
     _webhookUrl.text = cfg.webhookUrl;
@@ -80,7 +94,31 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
     agentId: _agentId.text.trim(),
     toUser: _toUser.text.trim().isEmpty ? '@all' : _toUser.text.trim(),
     apiBase: _apiBase.text.trim(),
+    notifyMedication: _notifyMedication,
+    notifyMedicineExpiry: _notifyMedicineExpiry,
+    notifyMedicineLowStock: _notifyMedicineLowStock,
+    notifyItemShelfLife: _notifyItemShelfLife,
+    notifyItemWarranty: _notifyItemWarranty,
+    digestTime: _digestTime,
+    lowStockThreshold: _lowStockThreshold,
   );
+
+  Future<void> _pickDigestTime() async {
+    final parts = _digestTime.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: int.tryParse(parts.firstOrNull ?? '') ?? 9,
+        minute: int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _digestTime =
+          '${picked.hour.toString().padLeft(2, '0')}:'
+          '${picked.minute.toString().padLeft(2, '0')}';
+    });
+  }
 
   String? _validateChannel(CloudPushConfig config) {
     return switch (config.provider) {
@@ -193,6 +231,7 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
         config: config,
         medicines: state.medicines,
         todayLogs: state.todayMedicationLogs,
+        items: state.items,
       );
       _setResult(true, res.message);
       if (mounted) showTopNotice(context, res.message);
@@ -310,7 +349,7 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '打开应用、修改用药计划或打卡时，自动将 $activeCount 项有效计划写入你的 Cloudflare Worker，到点由云端发微信提醒，已打卡自动跳过。',
+                      '打开应用、改计划、录入物品或打卡时，自动将 $activeCount 项用药计划及药品/物品到期预警同步到 Cloudflare Worker，关闭应用也能按时推微信。',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -372,6 +411,79 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
                 ],
               ),
             ),
+          ],
+        ),
+        SettingSection(
+          icon: LucideIcons.bellRing,
+          label: '推送提醒范围',
+          children: [
+            SettingRow(
+              icon: LucideIcons.pill,
+              title: '定时用药提醒',
+              subtitle: '按用药时段准点推送，已打卡自动跳过',
+              trailing: Switch(
+                value: _notifyMedication,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _notifyMedication = v),
+              ),
+            ),
+            SettingRow(
+              icon: LucideIcons.calendarX2,
+              title: '药品临期与过期',
+              subtitle: '提前 30/14/7/3/1 天与到期当天汇总推送',
+              trailing: Switch(
+                value: _notifyMedicineExpiry,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _notifyMedicineExpiry = v),
+              ),
+            ),
+            SettingRow(
+              icon: LucideIcons.packageMinus,
+              title: '在服药品低库存',
+              subtitle: '余量 ≤ $_lowStockThreshold 时提醒补货，同库存不重复打扰',
+              trailing: Switch(
+                value: _notifyMedicineLowStock,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _notifyMedicineLowStock = v),
+              ),
+            ),
+            SettingRow(
+              icon: LucideIcons.calendarClock,
+              title: '物品保质期到期',
+              subtitle: '食品/护肤/消耗品提前 30/14/7/3/1 天与当天提醒',
+              trailing: Switch(
+                value: _notifyItemShelfLife,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _notifyItemShelfLife = v),
+              ),
+            ),
+            SettingRow(
+              icon: LucideIcons.shieldAlert,
+              title: '物品保修期到期',
+              subtitle: '质保到期前 30/14/7/3/1 天与当天提醒排查售后',
+              trailing: Switch(
+                value: _notifyItemWarranty,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _notifyItemWarranty = v),
+              ),
+            ),
+            if (_notifyMedicineExpiry ||
+                _notifyMedicineLowStock ||
+                _notifyItemShelfLife ||
+                _notifyItemWarranty)
+              SettingRow(
+                icon: LucideIcons.clock3,
+                title: '每日预警汇总时间',
+                subtitle: '上述临期、保修与低库存合并为 1 条微信消息发送',
+                onTap: _busy ? null : _pickDigestTime,
+                trailing: AppBadge(_digestTime, icon: LucideIcons.clock3),
+                chevron: true,
+              ),
           ],
         ),
         SettingSection(
@@ -567,10 +679,10 @@ class _WechatPushScreenState extends State<WechatPushScreen> {
           children: [
             SettingRow(
               icon: LucideIcons.refreshCw,
-              title: '立即同步服药计划',
+              title: '立即同步全部提醒计划',
               subtitle: state.lastCloudPushSync != null
-                  ? '最近已同步 ${state.lastCloudPushSync!.syncedPlanCount} 项计划'
-                  : '立即把当前 $activeCount 项服药计划与今日打卡状态上传',
+                  ? '最近已同步 ${state.lastCloudPushSync!.syncedPlanCount} 项用药计划与预警数据'
+                  : '立即将 $activeCount 项用药计划及药品/物品到期预警上传',
               onTap: _busy ? null : _syncNow,
             ),
             SettingRow(

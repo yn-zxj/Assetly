@@ -173,6 +173,14 @@ class ItemDetailScreen extends StatelessWidget {
                 ),
                 const Hairline(),
                 _DetailRow(
+                  icon: LucideIcons.calendarClock,
+                  label: '保质期到期',
+                  value: item.shelfLifeExpiry.isEmpty
+                      ? '未记录'
+                      : item.shelfLifeExpiry,
+                ),
+                const Hairline(),
+                _DetailRow(
                   icon: LucideIcons.mapPin,
                   label: '存放空间位置',
                   value: item.locationPath.isEmpty ? '未设置' : item.locationPath,

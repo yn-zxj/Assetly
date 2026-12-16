@@ -73,6 +73,59 @@ void main() {
       final channel = payload['channel'] as Map<String, Object?>;
       expect(channel['provider'], 'wecom');
       expect(channel['webhook_url'], contains('qyapi.weixin.qq.com'));
+
+      final alerts = payload['alerts'] as Map<String, Object?>;
+      expect(alerts['digest_time'], '09:00');
+      expect(alerts['notify_item_warranty'], isTrue);
+      expect((alerts['medicines'] as List).length, 2);
+    });
+
+    test('buildSyncPayload includes only non-disposed items with expiry dates', () {
+      final payload = CloudPushService.buildSyncPayload(
+        medicines: const [],
+        todayLogs: const [],
+        items: const [
+          AssetItem(
+            id: 'i1',
+            name: 'MacBook Pro',
+            warrantyExpiry: '2027-01-10',
+            status: 'active',
+          ),
+          AssetItem(
+            id: 'i2',
+            name: '防晒霜',
+            shelfLifeExpiry: '2026-12-25',
+            status: 'active',
+          ),
+          AssetItem(
+            id: 'i3',
+            name: '已出掉的旧手机',
+            warrantyExpiry: '2027-01-01',
+            status: 'disposed',
+          ),
+          AssetItem(
+            id: 'i4',
+            name: '普通书桌',
+            status: 'active',
+          ),
+        ],
+        config: const CloudPushConfig(
+          enabled: true,
+          workerUrl: 'https://demo.workers.dev',
+          syncSecret: 's',
+          digestTime: '08:30',
+          notifyItemWarranty: true,
+          notifyItemShelfLife: true,
+        ),
+        now: DateTime(2026, 12, 16, 10, 0),
+        timezoneName: 'Asia/Shanghai',
+      );
+      final alerts = payload['alerts'] as Map<String, Object?>;
+      expect(alerts['digest_time'], '08:30');
+      final syncedItems = alerts['items'] as List;
+      expect(syncedItems.length, 2);
+      expect((syncedItems[0] as Map)['id'], 'i1');
+      expect((syncedItems[1] as Map)['id'], 'i2');
     });
 
     test('syncSchedule sends PUT /api/sync with bearer auth', () async {
@@ -211,7 +264,10 @@ void main() {
 
     expect(find.text('微信定时推送'), findsOneWidget);
     expect(find.text('开启微信定时推送'), findsOneWidget);
-    expect(find.text('保存并同步'), findsOneWidget);
+    expect(find.text('推送提醒范围'), findsOneWidget);
+    expect(find.text('物品保质期到期'), findsOneWidget);
+    expect(find.text('物品保修期到期'), findsOneWidget);
+    expect(find.text('每日预警汇总时间'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -7,6 +7,7 @@ import '../../data/item_icons.dart';
 import '../../data/models.dart';
 import '../../theme/assetly_theme.dart';
 import '../widgets/common.dart';
+import 'medication_calendar_screen.dart';
 import 'medicine_form.dart';
 
 String resolveMedicineIcon(Medicine medicine) {
@@ -218,6 +219,44 @@ class MedicineDetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 _PlanLine(label: '周期', value: _durationText(medicine)),
+                const SizedBox(height: 12),
+                const Hairline(),
+                const SizedBox(height: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(AppCorner.sm),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => MedicationCalendarScreen(
+                        initialMedicineId: medicine.id,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          LucideIcons.calendarDays,
+                          size: 16,
+                          color: context.colors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '查看服药打卡日历与溯源记录',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: context.colors.primary),
+                          ),
+                        ),
+                        Icon(
+                          LucideIcons.chevronRight,
+                          size: 16,
+                          color: context.colors.mutedForeground,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

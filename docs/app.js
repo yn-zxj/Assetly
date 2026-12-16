@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assetly (物语) v1.7.1 — Flagship Launch Interactive Engine
+   Assetly (物语) v1.8.0 — Flagship Launch Interactive Engine
    - Bilingual ZH / EN i18n with URL & localStorage sync
    - Dual Light / Dark theme synced across all 11 real-device screenshot pairs
    - HyperOS / ColorOS horizontal peeking carousel controls
@@ -88,11 +88,11 @@
 
       p2Badge: '日均成本引擎',
       p2Title: '持有越久，越懂它的价值',
-      p2Desc: '自动根据购买日期、实付金额与在役天数计算每日摊薄成本，配合 3 年参考折旧进度条、质保到期与条码记录，理性评估每一件随身好物。',
+      p2Desc: '自动根据购买日期、实付金额与在役天数计算每日摊薄成本，配合 3 年参考折旧进度条、质保与保质期到期预警及条码记录，理性评估每一件随身好物。',
       p2F1Val: '实时摊薄',
       p2F1Lbl: '价格 ÷ 实际使用天数',
       p2F2Val: '完整档案',
-      p2F2Lbl: '质保 · 存放空间 · 条码记录',
+      p2F2Lbl: '质保 · 保质期 · 存放空间',
 
       p3Badge: '全生命周期管理',
       p3Title: '多维检索与三态流转',
@@ -104,11 +104,11 @@
 
       phEyebrow: '健康守护 · 精准提醒引擎',
       phTitle: '到点就弹卡，重要剂量不错过',
-      phSub: '打通 Android 精确闹钟、全局悬浮提醒卡片与 Android 16 实况状态栏胶囊——无论你正在刷桌面还是用其他应用，服药提醒都会优雅浮现。',
+      phSub: '打通 Android 精确闹钟、全局悬浮提醒卡片、实况状态栏胶囊与自托管 Cloudflare Worker 微信全场景推送——即使关闭应用，用药、临期、低库存与质保到期提醒也能准点送达。',
       phLeftTitle: '真实全局悬浮提醒卡片',
       phLeftDesc: '到点顶栏自动弹出，清晰显示药品名、服用说明与时间，一键稍后提醒或确认。',
-      phRightTitle: '家庭药箱与服药进度',
-      phRightDesc: '今日服药进度环、临期与过期严格分色预警，打卡同步扣减库存并写入服药记录。',
+      phRightTitle: '家庭药箱与服药打卡日历',
+      phRightDesc: '今日多时段服药进度环、临期低库存预警与按月打卡日历溯源，精确到秒记录每次打卡，支持撤销返还库存与补录。',
       cm1Lbl: '自研统一光影 3D 实物图标',
       cm1Val: '199 枚',
       cm2Lbl: 'Impeller 原生 GLSL 丝绸光场',
@@ -133,10 +133,10 @@
       c3Chips: ['实时预览', 'WCAG AA 暗色校准', '4×2 对称色盘', '光影省电开关'],
       c4Tag: '本地与同步',
       c4Title: 'SQLite v10 本地优先 + WebDAV 加密备份',
-      c4Desc: '数据默认只落在你自己的手机里，飞行模式完整可用；支持坚果云等 WebDAV 远程同步、JSON 全量导出恢复，以及双模型分离、精确闹钟与实况通知胶囊配置。',
-      c4Chips: ['SQLite v10', 'WebDAV 同步', '双模型分离', '实况状态栏胶囊'],
+      c4Desc: '数据默认只落在你自己的手机里，飞行模式完整可用；支持坚果云等 WebDAV 远程同步、JSON 全量导出恢复，以及自托管微信定时全场景推送、双模型分离与精确闹钟配置。',
+      c4Chips: ['SQLite v10', 'WebDAV 同步', '微信定时推送', '服药打卡日历'],
 
-      bannerTitle: '物语 Assetly v1.7.1',
+      bannerTitle: '物语 Assetly v1.8.0',
       bannerDesc: '开源免费、本地优先、零广告零追踪。现在就装进手机，开始整理你的全屋资产与家庭药箱。',
       bannerBtnDl: '下载通用安装包',
       bannerBtnRel: '全部历史版本',
@@ -241,11 +241,11 @@
 
       p2Badge: 'Daily Cost Engine',
       p2Title: 'See true value over time',
-      p2Desc: 'Automatically divides purchase price by actual days in service alongside a 3-year depreciation bar, warranty dates, location path, and barcode records.',
+      p2Desc: 'Automatically divides purchase price by actual days in service alongside a 3-year depreciation bar, warranty & shelf-life expiry alerts, location path, and barcode records.',
       p2F1Val: 'Real-Time',
       p2F1Lbl: 'Purchase price ÷ days in service',
       p2F2Val: 'Full Specs',
-      p2F2Lbl: 'Warranty · Location · Barcode',
+      p2F2Lbl: 'Warranty · Shelf Life · Location',
 
       p3Badge: 'Full Lifecycle Vault',
       p3Title: 'Instant Search & Three-State Tracking',
@@ -257,11 +257,11 @@
 
       phEyebrow: 'Family Health · Precision Reminder Engine',
       phTitle: 'Timely floating cards, zero missed doses',
-      phSub: 'Powered by exact Android alarms, global floating overlay cards, and Android 16 Live Update pills—surfacing right on time over any app.',
+      phSub: 'Powered by exact Android alarms, floating overlay cards, Android 16 Live Update pills, and self-hosted Cloudflare Worker WeChat push—delivering dose, expiry, low-stock, and warranty alerts even when the app is closed.',
       phLeftTitle: 'Real Floating Overlay Card',
       phLeftDesc: 'Pops cleanly at the top of your screen with medicine name, dosage note, time, Snooze, and Confirm.',
-      phRightTitle: 'Family Pharmacy & Progress Ring',
-      phRightDesc: 'Daily dose ring, distinct amber-vs-red expiry alerts, and one-tap check-in that auto-deducts stock.',
+      phRightTitle: 'Family Pharmacy & Dose Calendar',
+      phRightDesc: 'Multi-slot daily dose ring, expiry & low-stock alerts, and a traceable monthly check-in calendar with exact timestamps, undo refund, and backfill.',
       cm1Lbl: 'Cohesive custom 3D object icons',
       cm1Val: '199',
       cm2Lbl: 'Native Impeller GLSL silk shader',
@@ -286,10 +286,10 @@
       c3Chips: ['Live Preview', 'WCAG AA Dark Contrast', '4×2 Swatch Grid', 'Motion Toggle'],
       c4Tag: 'Local & Sync',
       c4Title: 'SQLite v10 Local-First + WebDAV Backup',
-      c4Desc: 'All data stays privately on your device and works offline. Optional WebDAV cloud backup, full JSON export/restore, dual-model AI split, and exact alarm controls.',
-      c4Chips: ['SQLite v10', 'WebDAV Sync', 'Dual-Model AI', 'Live Update Pill'],
+      c4Desc: 'All data stays privately on your device and works offline. Optional WebDAV cloud backup, JSON export/restore, self-hosted WeChat scheduled alerts, dual-model AI split, and exact alarm controls.',
+      c4Chips: ['SQLite v10', 'WebDAV Sync', 'WeChat Push', 'Dose Calendar'],
 
-      bannerTitle: 'Assetly v1.7.1',
+      bannerTitle: 'Assetly v1.8.0',
       bannerDesc: 'Free, open source, local-first, zero tracking. Install on Android and bring serene order to your home assets and pharmacy.',
       bannerBtnDl: 'Download Universal APK',
       bannerBtnRel: 'All Releases',
@@ -907,7 +907,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     11. Live GitHub Releases Hydration (Fallback: v1.7.1)
+     11. Live GitHub Releases Hydration (Fallback: v1.8.0)
      ------------------------------------------------------------------------ */
   function hydrateLatestRelease() {
     fetch('https://api.github.com/repos/yn-zxj/Assetly/releases/latest', {

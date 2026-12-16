@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  evaluateDailyDigest,
   evaluateDueReminders,
+  formatDigestMessage,
   getLocalDateTime,
   handleRequest,
   runScheduledCheck,
@@ -238,6 +240,140 @@ test('sendWechatMessage wecom_app surfaces clear Chinese hint for errcode 60020'
       ),
     /60020/,
   );
+});
+
+test('evaluateDailyDigest triggers on milestone days and skips non-milestone days', () => {
+  const stored = {
+    timezone: 'Asia/Shanghai',
+    timezone_offset_minutes: 480,
+    plans: [],
+    handled_today: [],
+    alerts: {
+      digest_time: '09:00',
+      low_stock_threshold: 5,
+      notify_medicine_expiry: true,
+      notify_medicine_low_stock: true,
+      notify_item_shelf_life: true,
+      notify_item_warranty: true,
+      medicines: [
+        {
+          id: 'm1',
+          name: '布洛芬',
+          expiry_date: '2026-12-23', // 7 days from 2026-12-16 -> milestone!
+          remaining_quantity: 3,
+          unit: '粒',
+          is_taking: true,
+          daily_doses: 1,
+        },
+        {
+          id: 'm2',
+          name: '维生素C',
+          expiry_date: '2027-01-10', // 25 days left -> NOT a milestone
+          remaining_quantity: 30,
+          unit: '片',
+          is_taking: false,
+          daily_doses: 0,
+        },
+      ],
+      items: [
+        {
+          id: 'i1',
+          name: '防晒霜',
+          shelf_life_expiry: '2026-12-16', // 0 days (today) -> milestone!
+          warranty_expiry: '',
+          location: '卫生间',
+        },
+        {
+          id: 'i2',
+          name: 'MacBook Pro',
+          shelf_life_expiry: '',
+          warranty_expiry: '2027-01-15', // 30 days -> milestone!
+        },
+      ],
+    },
+  };
+
+  // At 08:55 CST (00:55Z) -> not digest_time yet
+  assert.equal(
+    evaluateDailyDigest(stored, new Date('2026-12-16T00:55:00Z')),
+    null,
+  );
+
+  // At 09:00 CST (01:00Z) -> matches all 4 categories!
+  const digest = evaluateDailyDigest(stored, new Date('2026-12-16T01:00:10Z'));
+  assert.ok(digest);
+  assert.equal(digest.medicineExpiry.length, 1);
+  assert.equal(digest.medicineLowStock.length, 1);
+  assert.equal(digest.itemShelfLife.length, 1);
+  assert.equal(digest.itemWarranty.length, 1);
+
+  const msg = formatDigestMessage(digest);
+  assert.ok(msg.title.includes('2026-12-16'));
+  assert.ok(msg.content.includes('布洛芬'));
+  assert.ok(msg.content.includes('防晒霜'));
+  assert.ok(msg.content.includes('MacBook Pro'));
+  assert.ok(!msg.content.includes('维生素C'));
+});
+
+test('runScheduledCheck sends daily digest once and deduplicates unchanged low stock', async () => {
+  const kv = createMemoryKV();
+  await kv.put(
+    'schedule:default',
+    JSON.stringify({
+      timezone: 'Asia/Shanghai',
+      timezone_offset_minutes: 480,
+      plans: [],
+      handled_today: [],
+      alerts: {
+        digest_time: '09:00',
+        low_stock_threshold: 5,
+        notify_medicine_expiry: false,
+        notify_medicine_low_stock: true,
+        notify_item_shelf_life: false,
+        notify_item_warranty: false,
+        medicines: [
+          {
+            id: 'm-low',
+            name: '降压药',
+            expiry_date: '',
+            remaining_quantity: 4,
+            unit: '片',
+            is_taking: true,
+            daily_doses: 1,
+          },
+        ],
+        items: [],
+      },
+      channel: { provider: 'custom_webhook', webhook_url: 'https://hook.test/digest' },
+    }),
+  );
+
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('{"ok":true}', { status: 200 });
+  };
+  try {
+    const env = { ASSETLY_KV: kv, SYNC_SECRET: 's' };
+
+    // Day 1 at 09:00 CST -> sends digest once
+    const r1 = await runScheduledCheck(env, new Date('2026-12-16T01:00:05Z'));
+    assert.equal(r1.digestSent, 1);
+    assert.equal(calls, 1);
+
+    // Day 1 at 09:01 CST -> deduplicated by sent_digest:2026-12-16
+    const r2 = await runScheduledCheck(env, new Date('2026-12-16T01:01:05Z'));
+    assert.equal(r2.digestSent, 0);
+    assert.equal(calls, 1);
+
+    // Day 2 at 09:00 CST with SAME stock (4) -> deduplicated by sent_stock:m-low:4 (no daily spam!)
+    const r3 = await runScheduledCheck(env, new Date('2026-12-17T01:00:05Z'));
+    assert.equal(r3.digestSent, 0);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('runScheduledCheck throttles meta:last_cron_at KV writes to every 30 minutes', async () => {

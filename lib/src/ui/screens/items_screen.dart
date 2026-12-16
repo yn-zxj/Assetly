@@ -472,6 +472,7 @@ Future<bool> showItemForm(
     text: preset?['barcode'] ?? item?.barcode ?? '',
   );
   final warranty = TextEditingController(text: item?.warrantyExpiry ?? '');
+  final shelfLife = TextEditingController(text: item?.shelfLifeExpiry ?? '');
   final retiredDate = TextEditingController(text: item?.retiredDate ?? '');
   final resaleAmount = TextEditingController(
     text: item == null || item.resaleAmount == 0
@@ -588,18 +589,20 @@ Future<bool> showItemForm(
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: AppSelectField<String>(
-                  label: '状态',
-                  value: status,
-                  options: const [
-                    SelectOption('active', '服役中'),
-                    SelectOption('idle', '闲置待售'),
-                    SelectOption('disposed', '已处置'),
-                  ],
-                  onChanged: (v) => setLocal(() => status = v),
-                ),
+                child: AppDateField(label: '保质期到期', controller: shelfLife),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          AppSelectField<String>(
+            label: '状态',
+            value: status,
+            options: const [
+              SelectOption('active', '服役中'),
+              SelectOption('idle', '闲置待售'),
+              SelectOption('disposed', '已处置'),
+            ],
+            onChanged: (v) => setLocal(() => status = v),
           ),
           if (status == 'disposed') ...[
             const SizedBox(height: 10),
@@ -643,7 +646,7 @@ Future<bool> showItemForm(
                 'status': status,
                 'barcode': barcode.text.trim(),
                 'warranty_expiry': warranty.text.trim(),
-                'shelf_life_expiry': '',
+                'shelf_life_expiry': shelfLife.text.trim(),
                 'retired_date': status == 'disposed'
                     ? retiredDate.text.trim()
                     : '',

@@ -69,6 +69,13 @@ class CloudPushConfig {
     this.agentId = '',
     this.toUser = '@all',
     this.apiBase = '',
+    this.notifyMedication = true,
+    this.notifyMedicineExpiry = true,
+    this.notifyMedicineLowStock = true,
+    this.notifyItemShelfLife = true,
+    this.notifyItemWarranty = true,
+    this.digestTime = '09:00',
+    this.lowStockThreshold = 5,
   });
 
   final bool enabled;
@@ -82,11 +89,31 @@ class CloudPushConfig {
   final String agentId;
   final String toUser;
   final String apiBase;
+  final bool notifyMedication;
+  final bool notifyMedicineExpiry;
+  final bool notifyMedicineLowStock;
+  final bool notifyItemShelfLife;
+  final bool notifyItemWarranty;
+  final String digestTime;
+  final int lowStockThreshold;
 
   bool get hasEndpoint =>
       workerUrl.trim().isNotEmpty && syncSecret.trim().isNotEmpty;
 
   bool get isReady => enabled && hasEndpoint;
+
+  bool get hasDigestEnabled =>
+      notifyMedicineExpiry ||
+      notifyMedicineLowStock ||
+      notifyItemShelfLife ||
+      notifyItemWarranty;
+
+  int get enabledCategoryCount =>
+      (notifyMedication ? 1 : 0) +
+      (notifyMedicineExpiry ? 1 : 0) +
+      (notifyMedicineLowStock ? 1 : 0) +
+      (notifyItemShelfLife ? 1 : 0) +
+      (notifyItemWarranty ? 1 : 0);
 
   Map<String, Object?> toChannelJson() => switch (provider) {
     WechatPushProvider.workerEnv => {'provider': provider.id},
@@ -125,6 +152,13 @@ class CloudPushConfig {
     String? agentId,
     String? toUser,
     String? apiBase,
+    bool? notifyMedication,
+    bool? notifyMedicineExpiry,
+    bool? notifyMedicineLowStock,
+    bool? notifyItemShelfLife,
+    bool? notifyItemWarranty,
+    String? digestTime,
+    int? lowStockThreshold,
   }) => CloudPushConfig(
     enabled: enabled ?? this.enabled,
     workerUrl: workerUrl ?? this.workerUrl,
@@ -137,6 +171,14 @@ class CloudPushConfig {
     agentId: agentId ?? this.agentId,
     toUser: toUser ?? this.toUser,
     apiBase: apiBase ?? this.apiBase,
+    notifyMedication: notifyMedication ?? this.notifyMedication,
+    notifyMedicineExpiry: notifyMedicineExpiry ?? this.notifyMedicineExpiry,
+    notifyMedicineLowStock:
+        notifyMedicineLowStock ?? this.notifyMedicineLowStock,
+    notifyItemShelfLife: notifyItemShelfLife ?? this.notifyItemShelfLife,
+    notifyItemWarranty: notifyItemWarranty ?? this.notifyItemWarranty,
+    digestTime: digestTime ?? this.digestTime,
+    lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
   );
 }
 
@@ -205,6 +247,7 @@ class CloudPushService {
     required List<Medicine> medicines,
     required List<MedicationLog> todayLogs,
     required CloudPushConfig config,
+    List<AssetItem> items = const [],
     DateTime? now,
     String timezoneName = '',
   }) {
@@ -235,8 +278,24 @@ class CloudPushService {
       }
     }
 
+    final trackedMedicines = medicines
+        .where((m) => m.expiryDate.trim().isNotEmpty || m.isTaking)
+        .toList();
+    final trackedItems = items
+        .where(
+          (item) =>
+              item.status != 'disposed' &&
+              (item.warrantyExpiry.trim().isNotEmpty ||
+                  item.shelfLifeExpiry.trim().isNotEmpty),
+        )
+        .toList();
+    final normalizedDigest = normalizeClockSlot(config.digestTime) ?? '09:00';
+    final threshold = config.lowStockThreshold < 1
+        ? 5
+        : config.lowStockThreshold;
+
     return {
-      'version': 1,
+      'version': 2,
       'today': today,
       'synced_at': ref.toIso8601String(),
       'timezone': timezoneName,
@@ -264,6 +323,39 @@ class CloudPushService {
           },
       ],
       'handled_today': handledToday,
+      'alerts': {
+        'digest_time': normalizedDigest,
+        'low_stock_threshold': threshold,
+        'notify_medication': config.notifyMedication,
+        'notify_medicine_expiry': config.notifyMedicineExpiry,
+        'notify_medicine_low_stock': config.notifyMedicineLowStock,
+        'notify_item_shelf_life': config.notifyItemShelfLife,
+        'notify_item_warranty': config.notifyItemWarranty,
+        'medicines': [
+          for (final m in trackedMedicines)
+            {
+              'id': m.id,
+              'name': m.name,
+              'expiry_date': m.expiryDate.trim(),
+              'remaining_quantity': m.remainingQuantity,
+              'unit': m.unit,
+              'is_taking': m.isTaking,
+              'daily_doses': m.frequencyType == 'daily' ? m.slots.length : 0,
+              'location': m.locationPath.trim(),
+            },
+        ],
+        'items': [
+          for (final item in trackedItems)
+            {
+              'id': item.id,
+              'name': item.name,
+              'warranty_expiry': item.warrantyExpiry.trim(),
+              'shelf_life_expiry': item.shelfLifeExpiry.trim(),
+              'location': item.locationPath.trim(),
+              'category': item.categoryName.trim(),
+            },
+        ],
+      },
       'channel': config.toChannelJson(),
     };
   }
@@ -314,6 +406,7 @@ class CloudPushService {
     required CloudPushConfig config,
     required List<Medicine> medicines,
     required List<MedicationLog> todayLogs,
+    List<AssetItem> items = const [],
     DateTime? now,
     String? timezoneName,
   }) async {
@@ -326,6 +419,7 @@ class CloudPushService {
       medicines: medicines,
       todayLogs: todayLogs,
       config: config,
+      items: items,
       now: now,
       timezoneName: resolvedTz,
     );
@@ -347,12 +441,18 @@ class CloudPushService {
         );
       }
       final count = (payload['plans'] as List).length;
+      final alertsMap = payload['alerts'] as Map<String, Object?>;
+      final alertItemCount =
+          (alertsMap['medicines'] as List).length +
+          (alertsMap['items'] as List).length;
       return CloudPushSyncResult(
         ok: true,
         syncedPlanCount: count,
         syncedAt: DateTime.now(),
         lastCronAt: body?['last_cron_at']?.toString(),
-        message: '已同步 $count 项服药计划到云端微信定时推送',
+        message: alertItemCount > 0
+            ? '已同步 $count 项用药计划与 $alertItemCount 项预警监测到云端'
+            : '已同步 $count 项服药计划到云端微信定时推送',
       );
     } catch (error) {
       throw Exception(friendlyCloudPushError(error));

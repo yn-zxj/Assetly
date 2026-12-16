@@ -25,6 +25,8 @@ const LAST_CRON_KEY = 'meta:last_cron_at';
 // below Cloudflare KV's 1,000 writes/day free-tier limit (max 48 writes/day).
 const LAST_CRON_WRITE_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const SENT_TTL_SECONDS = 36 * 60 * 60; // 36 hours
+const STOCK_DEDUP_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+const ALERT_MILESTONE_DAYS = new Set([30, 14, 7, 3, 1, 0, -1]);
 
 export default {
   async fetch(request, env, ctx) {
@@ -69,6 +71,13 @@ export async function handleRequest(request, env) {
       return jsonResponse({
         ok: true,
         plans_count: Array.isArray(stored?.plans) ? stored.plans.length : 0,
+        alerts_medicines_count: Array.isArray(stored?.alerts?.medicines)
+          ? stored.alerts.medicines.length
+          : 0,
+        alerts_items_count: Array.isArray(stored?.alerts?.items)
+          ? stored.alerts.items.length
+          : 0,
+        digest_time: stored?.alerts?.digest_time || '09:00',
         last_synced_at: stored?.synced_at || null,
         last_cron_at: lastCronAt || null,
         provider: stored?.channel?.provider || 'worker_env',
@@ -80,8 +89,30 @@ export async function handleRequest(request, env) {
       if (!payload || !Array.isArray(payload.plans)) {
         return jsonResponse({ ok: false, error: '无效的同步数据结构' }, 400);
       }
+      const rawAlerts =
+        payload.alerts && typeof payload.alerts === 'object' ? payload.alerts : null;
+      const normalizedAlerts = rawAlerts
+        ? {
+            digest_time: normalizeSlot(rawAlerts.digest_time) || '09:00',
+            low_stock_threshold: Math.max(
+              1,
+              Number(rawAlerts.low_stock_threshold) || 5,
+            ),
+            notify_medication: rawAlerts.notify_medication !== false,
+            notify_medicine_expiry: rawAlerts.notify_medicine_expiry !== false,
+            notify_medicine_low_stock: rawAlerts.notify_medicine_low_stock !== false,
+            notify_item_shelf_life: rawAlerts.notify_item_shelf_life !== false,
+            notify_item_warranty: rawAlerts.notify_item_warranty !== false,
+            medicines: Array.isArray(rawAlerts.medicines)
+              ? rawAlerts.medicines.slice(0, 200)
+              : [],
+            items: Array.isArray(rawAlerts.items)
+              ? rawAlerts.items.slice(0, 300)
+              : [],
+          }
+        : null;
       const normalized = {
-        version: payload.version || 1,
+        version: payload.version || 2,
         today: String(payload.today || ''),
         synced_at: String(payload.synced_at || new Date().toISOString()),
         timezone: String(payload.timezone || ''),
@@ -92,6 +123,7 @@ export async function handleRequest(request, env) {
         handled_today: Array.isArray(payload.handled_today)
           ? payload.handled_today.slice(0, 300)
           : [],
+        alerts: normalizedAlerts,
         channel:
           payload.channel && typeof payload.channel === 'object'
             ? payload.channel
@@ -103,6 +135,8 @@ export async function handleRequest(request, env) {
         ok: true,
         plans_count: normalized.plans.length,
         handled_today_count: normalized.handled_today.length,
+        alerts_medicines_count: normalizedAlerts?.medicines?.length || 0,
+        alerts_items_count: normalizedAlerts?.items?.length || 0,
         last_cron_at: lastCronAt || null,
       });
     }
@@ -140,20 +174,29 @@ export async function handleRequest(request, env) {
 }
 
 export async function runScheduledCheck(env, now = new Date()) {
-  if (!env?.ASSETLY_KV) return { sent: 0, skipped: 0 };
+  if (!env?.ASSETLY_KV) return { sent: 0, skipped: 0, digestSent: 0 };
 
   await maybeRecordCronHeartbeat(env.ASSETLY_KV, now);
   const stored = await readJsonKV(env.ASSETLY_KV, SCHEDULE_KEY);
-  if (!stored || !Array.isArray(stored.plans) || stored.plans.length === 0) {
-    return { sent: 0, skipped: 0 };
+  if (!stored) {
+    return { sent: 0, skipped: 0, digestSent: 0 };
   }
 
   const due = evaluateDueReminders(stored, now, { windowMinutes: 2 });
-  if (due.length === 0) return { sent: 0, skipped: 0 };
+  const digest = evaluateDailyDigest(stored, now, { windowMinutes: 2 });
+  if (due.length === 0 && !digest) {
+    return { sent: 0, skipped: 0, digestSent: 0 };
+  }
 
-  const channel = resolveChannel(stored.channel, env);
+  let channel = null;
+  const getChannel = () => {
+    if (!channel) channel = resolveChannel(stored.channel, env);
+    return channel;
+  };
+
   let sent = 0;
   let skipped = 0;
+  let digestSent = 0;
 
   for (const item of due) {
     const dedupKey = `sent:${item.date}:${item.plan.id}:${item.slot}`;
@@ -179,7 +222,7 @@ export async function runScheduledCheck(env, now = new Date()) {
     lines.push('\n服用后记得打开「物语」打卡，打卡后本时段将不再提醒。');
 
     await sendWechatMessage(
-      channel,
+      getChannel(),
       {
         title,
         content: lines.join('\n'),
@@ -195,7 +238,60 @@ export async function runScheduledCheck(env, now = new Date()) {
     sent++;
   }
 
-  return { sent, skipped };
+  if (digest) {
+    const digestDedupKey = `sent_digest:${digest.date}`;
+    const alreadySentDigest = await env.ASSETLY_KV.get(digestDedupKey);
+    if (alreadySentDigest) {
+      skipped++;
+    } else {
+      // Filter low-stock medicines so the exact same stock level is only notified
+      // once every 7 days unless stock drops further.
+      const freshLowStock = [];
+      for (const med of digest.medicineLowStock) {
+        const stockKey = `sent_stock:${med.id}:${formatQty(med.remainingQuantity)}`;
+        const seenStock = await env.ASSETLY_KV.get(stockKey);
+        if (!seenStock) {
+          freshLowStock.push({ ...med, stockKey });
+        }
+      }
+
+      const filteredDigest = {
+        ...digest,
+        medicineLowStock: freshLowStock,
+      };
+      const totalItems =
+        filteredDigest.medicineExpiry.length +
+        filteredDigest.medicineLowStock.length +
+        filteredDigest.itemShelfLife.length +
+        filteredDigest.itemWarranty.length;
+
+      if (totalItems > 0) {
+        const { title, content } = formatDigestMessage(filteredDigest);
+        await sendWechatMessage(
+          getChannel(),
+          {
+            title,
+            content,
+            slot: digest.digestTime,
+            medicine: null,
+          },
+          fetch,
+          env.ASSETLY_KV,
+        );
+        await env.ASSETLY_KV.put(digestDedupKey, now.toISOString(), {
+          expirationTtl: SENT_TTL_SECONDS,
+        });
+        for (const med of freshLowStock) {
+          await env.ASSETLY_KV.put(med.stockKey, now.toISOString(), {
+            expirationTtl: STOCK_DEDUP_TTL_SECONDS,
+          });
+        }
+        digestSent++;
+      }
+    }
+  }
+
+  return { sent, skipped, digestSent };
 }
 
 /**
@@ -203,6 +299,7 @@ export async function runScheduledCheck(env, now = new Date()) {
  * `windowMinutes` minutes that have not already been marked taken/skipped today.
  */
 export function evaluateDueReminders(stored, now = new Date(), { windowMinutes = 2 } = {}) {
+  if (stored?.alerts?.notify_medication === false) return [];
   const plans = Array.isArray(stored?.plans) ? stored.plans : [];
   const handledSet = new Set(
     (Array.isArray(stored?.handled_today) ? stored.handled_today : []).map(
@@ -241,6 +338,197 @@ export function evaluateDueReminders(stored, now = new Date(), { windowMinutes =
     }
   }
   return results;
+}
+
+/**
+ * Evaluates daily non-medication alerts (medicine expiry, medicine low stock,
+ * item shelf-life expiry, and item warranty expiry) at the user's configured
+ * `digest_time` (default 09:00), firing only on milestone days to prevent spam.
+ */
+export function evaluateDailyDigest(stored, now = new Date(), { windowMinutes = 2 } = {}) {
+  const alerts = stored?.alerts;
+  if (!alerts || typeof alerts !== 'object') return null;
+
+  const wantMedExpiry = alerts.notify_medicine_expiry !== false;
+  const wantMedStock = alerts.notify_medicine_low_stock !== false;
+  const wantItemShelf = alerts.notify_item_shelf_life !== false;
+  const wantItemWarranty = alerts.notify_item_warranty !== false;
+  if (!wantMedExpiry && !wantMedStock && !wantItemShelf && !wantItemWarranty) {
+    return null;
+  }
+
+  const digestTime = normalizeSlot(alerts.digest_time) || '09:00';
+  let matchedDate = null;
+  for (let offset = 0; offset < windowMinutes; offset++) {
+    const t = new Date(now.getTime() - offset * 60_000);
+    const moment = getLocalDateTime(
+      t,
+      stored?.timezone,
+      stored?.timezone_offset_minutes,
+    );
+    if (moment.clock === digestTime) {
+      matchedDate = moment.date;
+      break;
+    }
+  }
+  if (!matchedDate) return null;
+
+  const medicineExpiry = [];
+  const medicineLowStock = [];
+  const itemShelfLife = [];
+  const itemWarranty = [];
+  const threshold = Math.max(1, Number(alerts.low_stock_threshold) || 5);
+
+  const medicines = Array.isArray(alerts.medicines) ? alerts.medicines : [];
+  for (const m of medicines) {
+    if (!m || !m.id || !m.name) continue;
+    if (wantMedExpiry) {
+      const exp = parseIsoDate(m.expiry_date);
+      if (exp) {
+        const daysLeft = daysBetween(matchedDate, exp);
+        if (ALERT_MILESTONE_DAYS.has(daysLeft)) {
+          medicineExpiry.push({
+            id: m.id,
+            name: m.name,
+            expiryDate: exp,
+            daysLeft,
+            remainingQuantity: Number(m.remaining_quantity) || 0,
+            unit: m.unit || '',
+            location: m.location || '',
+          });
+        }
+      }
+    }
+    if (wantMedStock && m.is_taking === true) {
+      const qty = Number(m.remaining_quantity);
+      const dailyDoses = Number(m.daily_doses) || 0;
+      const daysSupply = dailyDoses > 0 ? qty / dailyDoses : Infinity;
+      if (Number.isFinite(qty) && (qty <= threshold || daysSupply <= 3)) {
+        medicineLowStock.push({
+          id: m.id,
+          name: m.name,
+          remainingQuantity: qty,
+          unit: m.unit || '',
+          dailyDoses,
+        });
+      }
+    }
+  }
+
+  const items = Array.isArray(alerts.items) ? alerts.items : [];
+  for (const item of items) {
+    if (!item || !item.id || !item.name) continue;
+    if (wantItemShelf) {
+      const shelf = parseIsoDate(item.shelf_life_expiry);
+      if (shelf) {
+        const daysLeft = daysBetween(matchedDate, shelf);
+        if (ALERT_MILESTONE_DAYS.has(daysLeft)) {
+          itemShelfLife.push({
+            id: item.id,
+            name: item.name,
+            expiryDate: shelf,
+            daysLeft,
+            location: item.location || '',
+            category: item.category || '',
+          });
+        }
+      }
+    }
+    if (wantItemWarranty) {
+      const warranty = parseIsoDate(item.warranty_expiry);
+      if (warranty) {
+        const daysLeft = daysBetween(matchedDate, warranty);
+        if (ALERT_MILESTONE_DAYS.has(daysLeft)) {
+          itemWarranty.push({
+            id: item.id,
+            name: item.name,
+            expiryDate: warranty,
+            daysLeft,
+            location: item.location || '',
+            category: item.category || '',
+          });
+        }
+      }
+    }
+  }
+
+  medicineExpiry.sort((a, b) => a.daysLeft - b.daysLeft);
+  medicineLowStock.sort((a, b) => a.remainingQuantity - b.remainingQuantity);
+  itemShelfLife.sort((a, b) => a.daysLeft - b.daysLeft);
+  itemWarranty.sort((a, b) => a.daysLeft - b.daysLeft);
+
+  if (
+    medicineExpiry.length === 0 &&
+    medicineLowStock.length === 0 &&
+    itemShelfLife.length === 0 &&
+    itemWarranty.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    date: matchedDate,
+    digestTime,
+    medicineExpiry,
+    medicineLowStock,
+    itemShelfLife,
+    itemWarranty,
+  };
+}
+
+export function formatDigestMessage(digest) {
+  const title = `📋 物语每日提醒汇总（${digest.date}）`;
+  const sections = [];
+
+  if (digest.medicineExpiry.length > 0) {
+    const lines = ['**🧪 药品临期与过期**'];
+    for (const m of digest.medicineExpiry) {
+      lines.push(
+        `• ${m.name}：${formatDaysLeft(m.daysLeft, '到期')}（${m.expiryDate}）`,
+      );
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (digest.medicineLowStock.length > 0) {
+    const lines = ['**📦 在服药品低库存**'];
+    for (const m of digest.medicineLowStock) {
+      lines.push(
+        `• ${m.name}：仅剩 ${formatQty(m.remainingQuantity)} ${m.unit}，建议及时补货`.trim(),
+      );
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (digest.itemShelfLife.length > 0) {
+    const lines = ['**🗓️ 物品保质期到期**'];
+    for (const item of digest.itemShelfLife) {
+      const loc = item.location ? ` · ${item.location}` : '';
+      lines.push(
+        `• ${item.name}：${formatDaysLeft(item.daysLeft, '过期')}（${item.expiryDate}${loc}）`,
+      );
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (digest.itemWarranty.length > 0) {
+    const lines = ['**🛡️ 物品保修期到期**'];
+    for (const item of digest.itemWarranty) {
+      lines.push(
+        `• ${item.name}：${formatDaysLeft(item.daysLeft, '过保')}（${item.expiryDate}）`,
+      );
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  sections.push('打开「物语」首页铃铛可查看全部预警详情。');
+  return { title, content: sections.join('\n\n') };
+}
+
+function formatDaysLeft(days, verb) {
+  if (days < 0) return `已${verb} ${Math.abs(days)} 天`;
+  if (days === 0) return `今日${verb}`;
+  return `剩余 ${days} 天${verb}`;
 }
 
 export function getLocalDateTime(date, ianaTimezone, offsetMinutes) {

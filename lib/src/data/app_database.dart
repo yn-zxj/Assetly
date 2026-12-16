@@ -509,6 +509,86 @@ class AppDatabase {
     return rows.map(MedicationLog.fromMap).toList();
   }
 
+  Future<List<MedicationLog>> getMedicationLogs({
+    String? medicineId,
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (medicineId != null && medicineId.isNotEmpty) {
+      where.add('medicine_id=?');
+      args.add(medicineId);
+    }
+    if (start != null) {
+      where.add('taken_at>=?');
+      args.add(start.toIso8601String());
+    }
+    if (end != null) {
+      where.add('taken_at<?');
+      args.add(end.toIso8601String());
+    }
+    final whereClause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final rows = await db.rawQuery(
+      'SELECT * FROM medication_logs $whereClause ORDER BY taken_at DESC',
+      args,
+    );
+    return rows.map(MedicationLog.fromMap).toList();
+  }
+
+  Future<Medicine?> recordManualDose({
+    required Medicine medicine,
+    required DateTime takenAt,
+    double quantity = 1,
+    String scheduledAt = '',
+    bool deductStock = true,
+  }) async {
+    final now = DateTime.now().toIso8601String();
+    final takenIso = takenAt.toIso8601String();
+    await db.transaction((txn) async {
+      await txn.insert('medication_logs', {
+        'id': _uuid.v4(),
+        'medicine_id': medicine.id,
+        'scheduled_at': scheduledAt.trim(),
+        'taken_at': takenIso,
+        'quantity': quantity,
+        'status': 'taken',
+        'created_at': now,
+      });
+      if (deductStock && quantity > 0) {
+        await txn.rawUpdate(
+          'UPDATE medicines SET remaining_quantity=MAX(0, remaining_quantity-?), updated_at=? WHERE id=?',
+          [quantity, now, medicine.id],
+        );
+      }
+    });
+    return getMedicine(medicine.id);
+  }
+
+  Future<Medicine?> deleteMedicationLog(
+    MedicationLog log, {
+    bool restoreStock = true,
+  }) async {
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      final deleted = await txn.delete(
+        'medication_logs',
+        where: 'id=?',
+        whereArgs: [log.id],
+      );
+      if (deleted > 0 &&
+          restoreStock &&
+          log.status == 'taken' &&
+          log.quantity > 0) {
+        await txn.rawUpdate(
+          'UPDATE medicines SET remaining_quantity=remaining_quantity+?, updated_at=? WHERE id=?',
+          [log.quantity, now, log.medicineId],
+        );
+      }
+    });
+    return getMedicine(log.medicineId);
+  }
+
   Future<void> saveLocation(
     String name, {
     String icon = 'asset:pin',

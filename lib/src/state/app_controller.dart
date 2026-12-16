@@ -194,6 +194,48 @@ class AppController extends ChangeNotifier {
     unawaited(syncCloudPush());
   }
 
+  Future<List<MedicationLog>> getMedicationLogsForMonth(
+    DateTime month, {
+    String? medicineId,
+  }) {
+    final start = DateTime(month.year, month.month, 1);
+    final end = DateTime(month.year, month.month + 1, 1);
+    return database.getMedicationLogs(
+      medicineId: medicineId,
+      start: start,
+      end: end,
+    );
+  }
+
+  Future<void> recordManualDose({
+    required Medicine medicine,
+    required DateTime takenAt,
+    double quantity = 1,
+    String scheduledAt = '',
+    bool deductStock = true,
+  }) async {
+    await database.recordManualDose(
+      medicine: medicine,
+      takenAt: takenAt,
+      quantity: quantity,
+      scheduledAt: scheduledAt,
+      deductStock: deductStock,
+    );
+    await refresh();
+    await syncAllReminders();
+    unawaited(syncCloudPush());
+  }
+
+  Future<void> deleteMedicationLog(
+    MedicationLog log, {
+    bool restoreStock = true,
+  }) async {
+    await database.deleteMedicationLog(log, restoreStock: restoreStock);
+    await refresh();
+    await syncAllReminders();
+    unawaited(syncCloudPush());
+  }
+
   Category? categoryForMedicine(Medicine medicine) => medicineCategories
       .where(
         (category) =>
@@ -227,6 +269,51 @@ class AppController extends ChangeNotifier {
       medicines.where((x) => x.isTaking).toList();
   List<Medicine> get expiringMedicines =>
       medicines.where((x) => x.daysUntilExpiry <= 30).toList();
+  List<Medicine> get lowStockMedicines {
+    final threshold = cloudPushConfig.lowStockThreshold < 1
+        ? 5
+        : cloudPushConfig.lowStockThreshold;
+    return medicines
+        .where((m) => m.isTaking && m.remainingQuantity <= threshold)
+        .toList()
+      ..sort((a, b) => a.remainingQuantity.compareTo(b.remainingQuantity));
+  }
+
+  List<AssetItem> get expiringShelfLifeItems =>
+      items
+          .where(
+            (x) =>
+                x.status != 'disposed' &&
+                x.daysUntilShelfLifeExpiry <= 30,
+          )
+          .toList()
+        ..sort(
+          (a, b) => a.daysUntilShelfLifeExpiry.compareTo(
+            b.daysUntilShelfLifeExpiry,
+          ),
+        );
+
+  List<AssetItem> get expiringWarrantyItems =>
+      items
+          .where(
+            (x) =>
+                x.status != 'disposed' &&
+                x.daysUntilWarrantyExpiry <= 30 &&
+                x.daysUntilWarrantyExpiry >= -7,
+          )
+          .toList()
+        ..sort(
+          (a, b) => a.daysUntilWarrantyExpiry.compareTo(
+            b.daysUntilWarrantyExpiry,
+          ),
+        );
+
+  bool get hasAnyAlert =>
+      missedDoses.isNotEmpty ||
+      expiringMedicines.isNotEmpty ||
+      lowStockMedicines.isNotEmpty ||
+      expiringShelfLifeItems.isNotEmpty ||
+      expiringWarrantyItems.isNotEmpty;
 
   Future<void> setTheme(ThemeMode value) async {
     themeMode = value;
@@ -283,11 +370,13 @@ class AppController extends ChangeNotifier {
   Future<void> saveItem(Map<String, Object?> values, {String? id}) async {
     await database.saveItem(values, id: id);
     await refresh();
+    unawaited(syncCloudPush());
   }
 
   Future<void> deleteItem(String id) async {
     await database.deleteItem(id);
     await refresh();
+    unawaited(syncCloudPush());
   }
 
   bool wasTakenToday(Medicine medicine) {
@@ -489,6 +578,28 @@ class AppController extends ChangeNotifier {
       final agentId = await database.getSetting('cloud_push_agent_id') ?? '';
       final toUser = await database.getSetting('cloud_push_to_user') ?? '@all';
       final apiBase = await database.getSetting('cloud_push_api_base') ?? '';
+      final notifyMedication =
+          (await database.getSetting('cloud_push_notify_medication')) !=
+          'false';
+      final notifyMedicineExpiry =
+          (await database.getSetting('cloud_push_notify_medicine_expiry')) !=
+          'false';
+      final notifyMedicineLowStock =
+          (await database.getSetting('cloud_push_notify_medicine_low_stock')) !=
+          'false';
+      final notifyItemShelfLife =
+          (await database.getSetting('cloud_push_notify_item_shelf_life')) !=
+          'false';
+      final notifyItemWarranty =
+          (await database.getSetting('cloud_push_notify_item_warranty')) !=
+          'false';
+      final digestTime =
+          await database.getSetting('cloud_push_digest_time') ?? '09:00';
+      final lowStockThreshold =
+          int.tryParse(
+            await database.getSetting('cloud_push_low_stock_threshold') ?? '',
+          ) ??
+          5;
       var syncSecret = '';
       var webhookUrl = '';
       var token = '';
@@ -511,6 +622,13 @@ class AppController extends ChangeNotifier {
         agentId: agentId,
         toUser: toUser.isEmpty ? '@all' : toUser,
         apiBase: apiBase,
+        notifyMedication: notifyMedication,
+        notifyMedicineExpiry: notifyMedicineExpiry,
+        notifyMedicineLowStock: notifyMedicineLowStock,
+        notifyItemShelfLife: notifyItemShelfLife,
+        notifyItemWarranty: notifyItemWarranty,
+        digestTime: digestTime.isEmpty ? '09:00' : digestTime,
+        lowStockThreshold: lowStockThreshold < 1 ? 5 : lowStockThreshold,
       );
     } catch (_) {
       // Cloud push config is optional and must never block startup.
@@ -534,6 +652,34 @@ class AppController extends ChangeNotifier {
       config.toUser.trim().isEmpty ? '@all' : config.toUser.trim(),
     );
     await database.setSetting('cloud_push_api_base', config.apiBase.trim());
+    await database.setSetting(
+      'cloud_push_notify_medication',
+      config.notifyMedication ? 'true' : 'false',
+    );
+    await database.setSetting(
+      'cloud_push_notify_medicine_expiry',
+      config.notifyMedicineExpiry ? 'true' : 'false',
+    );
+    await database.setSetting(
+      'cloud_push_notify_medicine_low_stock',
+      config.notifyMedicineLowStock ? 'true' : 'false',
+    );
+    await database.setSetting(
+      'cloud_push_notify_item_shelf_life',
+      config.notifyItemShelfLife ? 'true' : 'false',
+    );
+    await database.setSetting(
+      'cloud_push_notify_item_warranty',
+      config.notifyItemWarranty ? 'true' : 'false',
+    );
+    await database.setSetting(
+      'cloud_push_digest_time',
+      normalizeClockSlot(config.digestTime) ?? '09:00',
+    );
+    await database.setSetting(
+      'cloud_push_low_stock_threshold',
+      '${config.lowStockThreshold < 1 ? 5 : config.lowStockThreshold}',
+    );
     try {
       await _secureStorage.write(
         key: 'cloud_push_sync_secret',
@@ -564,6 +710,7 @@ class AppController extends ChangeNotifier {
         config: cloudPushConfig,
         medicines: medicines,
         todayLogs: todayMedicationLogs,
+        items: items,
       );
       lastCloudPushSync = result;
       lastCloudPushError = null;
