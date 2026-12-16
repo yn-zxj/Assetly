@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assetly (物语) v1.8.0 — Flagship OS-Launch Style Website
+   Assetly (物语) v1.8.1 — Flagship OS-Launch Style Website
    Inspired by Xiaomi HyperOS 4 & OPPO ColorOS 17 launch architecture,
    strictly enforcing skills-publish/flutter-ui-audit visual redlines:
    - Dual Light & Dark theme tokens with WCAG 2.2 AA contrast
@@ -1093,9 +1093,9 @@ body.cursor-press .cursor-ring {
 }
 .cinema-phones {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 36px;
-  max-width: 820px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  max-width: 1080px;
   margin-inline: auto;
   align-items: start;
 }
@@ -1107,7 +1107,7 @@ body.cursor-press .cursor-ring {
   cursor: zoom-in;
 }
 .cinema-phone-wrap {
-  width: min(286px, 76vw);
+  width: min(264px, 76vw);
   transition: transform 0.4s var(--ease-out);
 }
 .cinema-phone-item:hover .cinema-phone-wrap {

@@ -439,8 +439,27 @@
               </div>
             </div>
             <div class="cinema-phone-label">
-              <strong data-i18n="phRightTitle">家庭药箱与服药打卡日历</strong>
-              <span data-i18n="phRightDesc">今日多时段服药进度环、临期低库存预警与按月打卡日历溯源，精确到秒记录每次打卡，支持撤销返还库存与补录。</span>
+              <strong data-i18n="phRightTitle">家庭药箱与多时段进度</strong>
+              <span data-i18n="phRightDesc">今日多时段服药进度环、临期与过期严格分色预警，打卡自动扣减库存。</span>
+            </div>
+          </div>
+
+          <div class="cinema-phone-item" data-open-shot="11">
+            <div class="cinema-phone-wrap">
+              <div class="iphone18">
+                <div class="iphone18-bezel">
+                  <div class="iphone18-screen">
+                    <div class="iphone18-island"></div>
+                    <img class="shot-light" src="screenshots/light/12_calendar.webp" alt="Medication Calendar Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/12_calendar.webp" alt="Medication Calendar Dark" loading="lazy">
+                    <div class="iphone18-glare"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="cinema-phone-label">
+              <strong data-i18n="phCalTitle">服药打卡日历与秒级溯源</strong>
+              <span data-i18n="phCalDesc">按月纵览打卡频次与消耗总量，精确到秒核对每次记录，支持撤销返还库存与补录。</span>
             </div>
           </div>
         </div>
@@ -477,7 +496,8 @@
         <button type="button" role="tab" aria-selected="true" class="is-active" data-i18n="c1Tag">图标选择器</button>
         <button type="button" role="tab" aria-selected="false" data-i18n="c2Tag">智能录入</button>
         <button type="button" role="tab" aria-selected="false" data-i18n="c3Tag">主题与外观</button>
-        <button type="button" role="tab" aria-selected="false" data-i18n="c4Tag">本地与同步</button>
+        <button type="button" role="tab" aria-selected="false" data-i18n="c4Tag">本地与提醒</button>
+        <button type="button" role="tab" aria-selected="false" data-i18n="c5Tag">微信全场景推送</button>
       </div>
 
       <div class="tour-layout">
@@ -539,11 +559,21 @@
           <article class="spotlight-card tour-step" data-tour-index="3">
             <div class="tour-step-top">
               <span class="tour-num tnum">04</span>
-              <span class="tour-tag" data-i18n="c4Tag">本地与同步</span>
+              <span class="tour-tag" data-i18n="c4Tag">本地与提醒</span>
             </div>
-            <h3 data-i18n="c4Title">SQLite v10 本地优先 + WebDAV 加密备份</h3>
-            <p data-i18n="c4Desc">数据默认只落在你自己的手机里，飞行模式完整可用；支持坚果云等 WebDAV 远程同步、JSON 全量导出恢复，以及自托管微信定时全场景推送、双模型分离与精确闹钟配置。</p>
+            <h3 data-i18n="c4Title">SQLite 本地优先 + 多通道提醒中心</h3>
+            <p data-i18n="c4Desc">数据默认只落在你自己的手机里，飞行模式完整可用；统一管理 WebDAV 备份、双模型 AI 网关、全局悬浮卡片、实况状态栏胶囊与微信定时推送入口。</p>
             <div class="tour-chips" data-i18n-chips="c4Chips"></div>
+          </article>
+
+          <article class="spotlight-card tour-step" data-tour-index="4">
+            <div class="tour-step-top">
+              <span class="tour-num tnum">05</span>
+              <span class="tour-tag" data-i18n="c5Tag">微信全场景推送</span>
+            </div>
+            <h3 data-i18n="c5Title">关闭应用也能准点收微信全场景预警</h3>
+            <p data-i18n="c5Desc">免费自托管 Cloudflare Worker 定时调度，支持企业微信自建应用与群机器人；涵盖定时用药、药品临期、在服低库存、物品保质期与质保到期五大场景，自定义每日汇总时间。</p>
+            <div class="tour-chips" data-i18n-chips="c5Chips"></div>
           </article>
         </div>
 
@@ -569,6 +599,10 @@
                     <img class="shot-light" src="screenshots/light/07_settings.webp" alt="Settings Light" loading="lazy">
                     <img class="shot-dark" src="screenshots/dark/07_settings.webp" alt="Settings Dark" loading="lazy">
                   </div>
+                  <div class="tour-slide">
+                    <img class="shot-light" src="screenshots/light/13_wechat_push.webp" alt="WeChat Push Light" loading="lazy">
+                    <img class="shot-dark" src="screenshots/dark/13_wechat_push.webp" alt="WeChat Push Dark" loading="lazy">
+                  </div>
                   <div class="iphone18-glare"></div>
                 </div>
               </div>
@@ -577,7 +611,7 @@
 
           <div class="tour-caption-bar">
             <strong id="tourCaptionTitle">图标选择器</strong>
-            <span class="tnum" id="tourCaptionStep">01 / 04</span>
+            <span class="tnum" id="tourCaptionStep">01 / 05</span>
           </div>
         </div>
       </div>
@@ -588,7 +622,7 @@
   <section id="download" class="chapter chapter-soft">
     <div class="wrap">
       <div class="mesh-banner" data-reveal>
-        <h2 class="tnum" data-i18n="bannerTitle">物语 Assetly v1.8.0</h2>
+        <h2 class="tnum" data-i18n="bannerTitle">物语 Assetly v1.8.1</h2>
         <p data-i18n="bannerDesc">开源免费、本地优先、零广告零追踪。现在就装进手机，开始整理你的全屋资产与家庭药箱。</p>
         <div class="mesh-cta-row">
           <a class="btn btn-frosted-white" id="bannerDlBtn" data-magnetic href="https://github.com/yn-zxj/Assetly/releases/latest">
@@ -644,7 +678,7 @@
             <div class="spec-kv">
               <div class="spec-box">
                 <span data-i18n="specVerLbl">当前版本</span>
-                <b class="tnum" id="specVersion">v1.8.0</b>
+                <b class="tnum" id="specVersion">v1.8.1</b>
               </div>
               <div class="spec-box">
                 <span data-i18n="specSysLbl">支持系统</span>

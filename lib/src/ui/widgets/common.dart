@@ -967,9 +967,11 @@ class ShadCard extends StatelessWidget {
     );
     if (!elevated) return pressable;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppCorner.lg),
-        boxShadow: [
+      decoration: ShapeDecoration(
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(AppCorner.lg),
+        ),
+        shadows: [
           BoxShadow(
             color: Colors.black.withValues(alpha: context.isDark ? .35 : .05),
             blurRadius: 24,

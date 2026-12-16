@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assetly (物语) v1.8.0 — Flagship Launch Interactive Engine
+   Assetly (物语) v1.8.1 — Flagship Launch Interactive Engine
    - Bilingual ZH / EN i18n with URL & localStorage sync
    - Dual Light / Dark theme synced across all 11 real-device screenshot pairs
    - HyperOS / ColorOS horizontal peeking carousel controls
@@ -30,6 +30,8 @@
     { file: '08_ai.webp', titleKey: 'shotAi' },               // 8
     { file: '06_theme.webp', titleKey: 'shotTheme' },         // 9
     { file: '07_settings.webp', titleKey: 'shotSettings' },   // 10
+    { file: '12_calendar.webp', titleKey: 'shotCalendar' },   // 11
+    { file: '13_wechat_push.webp', titleKey: 'shotWechatPush' }, // 12
   ];
 
   /* ------------------------------------------------------------------------
@@ -107,8 +109,10 @@
       phSub: '打通 Android 精确闹钟、全局悬浮提醒卡片、实况状态栏胶囊与自托管 Cloudflare Worker 微信全场景推送——即使关闭应用，用药、临期、低库存与质保到期提醒也能准点送达。',
       phLeftTitle: '真实全局悬浮提醒卡片',
       phLeftDesc: '到点顶栏自动弹出，清晰显示药品名、服用说明与时间，一键稍后提醒或确认。',
-      phRightTitle: '家庭药箱与服药打卡日历',
-      phRightDesc: '今日多时段服药进度环、临期低库存预警与按月打卡日历溯源，精确到秒记录每次打卡，支持撤销返还库存与补录。',
+      phRightTitle: '家庭药箱与多时段进度',
+      phRightDesc: '今日多时段服药进度环、临期与过期严格分色预警，打卡自动扣减库存。',
+      phCalTitle: '服药打卡日历与秒级溯源',
+      phCalDesc: '按月纵览打卡频次与消耗总量，精确到秒核对每次记录，支持撤销返还库存与补录。',
       cm1Lbl: '自研统一光影 3D 实物图标',
       cm1Val: '199 枚',
       cm2Lbl: 'Impeller 原生 GLSL 丝绸光场',
@@ -131,12 +135,16 @@
       c3Title: '明暗双色、8 色主题盘与动态光影开关',
       c3Desc: '顶栏实时微缩预览卡片随选随变；支持浅色、深色与跟随系统，全部主题色在暗黑模式下均经 WCAG 2.2 AA 亮度自适应校准，并可独立开关首页动态光影以省电。',
       c3Chips: ['实时预览', 'WCAG AA 暗色校准', '4×2 对称色盘', '光影省电开关'],
-      c4Tag: '本地与同步',
-      c4Title: 'SQLite v10 本地优先 + WebDAV 加密备份',
-      c4Desc: '数据默认只落在你自己的手机里，飞行模式完整可用；支持坚果云等 WebDAV 远程同步、JSON 全量导出恢复，以及自托管微信定时全场景推送、双模型分离与精确闹钟配置。',
-      c4Chips: ['SQLite v10', 'WebDAV 同步', '微信定时推送', '服药打卡日历'],
+      c4Tag: '本地与提醒',
+      c4Title: 'SQLite 本地优先 + 多通道提醒中心',
+      c4Desc: '数据默认只落在你自己的手机里，飞行模式完整可用；统一管理 WebDAV 备份、双模型 AI 网关、全局悬浮卡片、实况状态栏胶囊与微信定时推送入口。',
+      c4Chips: ['SQLite v10', 'WebDAV 同步', '实况状态栏胶囊', '全局悬浮卡片'],
+      c5Tag: '微信全场景推送',
+      c5Title: '关闭应用也能准点收微信全场景预警',
+      c5Desc: '免费自托管 Cloudflare Worker 定时调度，支持企业微信自建应用与群机器人；涵盖定时用药、药品临期、在服低库存、物品保质期与质保到期五大场景，自定义每日汇总时间。',
+      c5Chips: ['企业微信自建应用', '5 类全场景预警', '自定义汇总时间', 'Cloudflare 免费托管'],
 
-      bannerTitle: '物语 Assetly v1.8.0',
+      bannerTitle: '物语 Assetly v1.8.1',
       bannerDesc: '开源免费、本地优先、零广告零追踪。现在就装进手机，开始整理你的全屋资产与家庭药箱。',
       bannerBtnDl: '下载通用安装包',
       bannerBtnRel: '全部历史版本',
@@ -183,6 +191,8 @@
       shotAi: '智能拍照与扫码录入',
       shotTheme: '主题与外观',
       shotSettings: '设置与提醒引擎',
+      shotCalendar: '服药打卡日历与溯源明细',
+      shotWechatPush: '微信全场景定时推送配置',
       lbClose: '关闭',
       lbPrev: '上一张',
       lbNext: '下一张',
@@ -260,8 +270,10 @@
       phSub: 'Powered by exact Android alarms, floating overlay cards, Android 16 Live Update pills, and self-hosted Cloudflare Worker WeChat push—delivering dose, expiry, low-stock, and warranty alerts even when the app is closed.',
       phLeftTitle: 'Real Floating Overlay Card',
       phLeftDesc: 'Pops cleanly at the top of your screen with medicine name, dosage note, time, Snooze, and Confirm.',
-      phRightTitle: 'Family Pharmacy & Dose Calendar',
-      phRightDesc: 'Multi-slot daily dose ring, expiry & low-stock alerts, and a traceable monthly check-in calendar with exact timestamps, undo refund, and backfill.',
+      phRightTitle: 'Family Pharmacy & Multi-Slot Ring',
+      phRightDesc: 'Daily multi-slot progress ring, amber-vs-red expiry alerts, and one-tap check-in that auto-deducts stock.',
+      phCalTitle: 'Traceable Dose Check-In Calendar',
+      phCalDesc: 'Monthly dose frequency and total consumption stats, exact second-level timestamps, undo with stock refund, and historical backfill.',
       cm1Lbl: 'Cohesive custom 3D object icons',
       cm1Val: '199',
       cm2Lbl: 'Native Impeller GLSL silk shader',
@@ -284,12 +296,16 @@
       c3Title: 'Light & Dark Modes + 8 Adaptive Accents',
       c3Desc: 'Live miniature preview updates instantly across Light, Dark, and System modes. Every swatch is calibrated for WCAG 2.2 AA dark contrast, with a dedicated motion toggle for battery savings.',
       c3Chips: ['Live Preview', 'WCAG AA Dark Contrast', '4×2 Swatch Grid', 'Motion Toggle'],
-      c4Tag: 'Local & Sync',
-      c4Title: 'SQLite v10 Local-First + WebDAV Backup',
-      c4Desc: 'All data stays privately on your device and works offline. Optional WebDAV cloud backup, JSON export/restore, self-hosted WeChat scheduled alerts, dual-model AI split, and exact alarm controls.',
-      c4Chips: ['SQLite v10', 'WebDAV Sync', 'WeChat Push', 'Dose Calendar'],
+      c4Tag: 'Local & Alerts',
+      c4Title: 'SQLite Local-First + Multi-Channel Alert Hub',
+      c4Desc: 'All data stays privately on your device and works offline. Manage WebDAV backup, dual-model AI split, floating overlay cards, Live Update pills, and WeChat scheduled push in one place.',
+      c4Chips: ['SQLite v10', 'WebDAV Sync', 'Live Update Pill', 'Floating Overlay'],
+      c5Tag: 'WeChat Cloud Push',
+      c5Title: 'On-Time WeChat Alerts Even When App Is Closed',
+      c5Desc: 'Self-hosted free Cloudflare Worker cron scheduler supporting WeCom Self-Built Apps & Bots—covering timed doses, medicine expiry, low stock, shelf life, and warranty alerts with custom daily digest time.',
+      c5Chips: ['WeCom App & Bot', '5 Alert Categories', 'Daily Digest Time', 'Free Cloudflare Worker'],
 
-      bannerTitle: 'Assetly v1.8.0',
+      bannerTitle: 'Assetly v1.8.1',
       bannerDesc: 'Free, open source, local-first, zero tracking. Install on Android and bring serene order to your home assets and pharmacy.',
       bannerBtnDl: 'Download Universal APK',
       bannerBtnRel: 'All Releases',
@@ -336,6 +352,8 @@
       shotAi: 'AI Vision & Barcode Entry',
       shotTheme: 'Theme & Appearance',
       shotSettings: 'Settings & Reminder Engine',
+      shotCalendar: 'Medication Check-In Calendar',
+      shotWechatPush: 'WeChat Scheduled Alerts Setup',
       lbClose: 'Close',
       lbPrev: 'Previous',
       lbNext: 'Next',
@@ -562,7 +580,7 @@
   const tourMobileBtns = Array.from(document.querySelectorAll('.tour-mobile-tabs button'));
   const tourCaptionTitle = document.getElementById('tourCaptionTitle');
   const tourCaptionStep = document.getElementById('tourCaptionStep');
-  const tourToShotIdx = [2, 8, 9, 10]; // 10_icons, 08_ai, 06_theme, 07_settings
+  const tourToShotIdx = [2, 8, 9, 10, 12]; // 10_icons, 08_ai, 06_theme, 07_settings, 13_wechat_push
 
   function updateTourCaption() {
     const dict = I18N[currentLang];
@@ -907,7 +925,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     11. Live GitHub Releases Hydration (Fallback: v1.8.0)
+     11. Live GitHub Releases Hydration (Fallback: v1.8.1)
      ------------------------------------------------------------------------ */
   function hydrateLatestRelease() {
     fetch('https://api.github.com/repos/yn-zxj/Assetly/releases/latest', {

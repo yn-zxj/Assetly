@@ -566,17 +566,14 @@ class _AssetHeroState extends State<_AssetHero> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppCorner.lg),
-                child: HeroSilkBackdrop(
-                  accent: accent,
-                  cardColor: context.colors.card,
-                  isDark: context.isDark,
-                  enabled: widget.heroMotionEnabled,
-                  isVisible: widget.isHeroVisible,
-                  pointerListenable: _pointer,
-                  scrollProgressListenable: widget.scrollProgressListenable,
-                ),
+              child: HeroSilkBackdrop(
+                accent: accent,
+                cardColor: context.colors.card,
+                isDark: context.isDark,
+                enabled: widget.heroMotionEnabled,
+                isVisible: widget.isHeroVisible,
+                pointerListenable: _pointer,
+                scrollProgressListenable: widget.scrollProgressListenable,
               ),
             ),
             Padding(
